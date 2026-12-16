@@ -14,6 +14,18 @@
 Deploy txs: upload `b71cec981c4e57f5c1da88ee09072ae26c5666bdfae6cfd1dc0a36981115f561`, deploy `fab0d39977a06bdda523e7c8e753c6655c00a16c154ffff6ad347af297ba0133`, fund vault `d78f56369b7f3d68313b2b7c764f0d0d1c40fa43972ba599dbbddbe9a46d0f98`, set_policy `72823108cbffd8f56d817c0cfa495c36db1d501dc25059a6c05f14846b733d7e`.
 End-to-end proof hashes (valid payment, on-chain cooldown + over-limit rejections) are written by `npm run demo` to `testnet-proof.json`.
 
+### v2 (Milestone 3, current — verified 2026-12-16)
+| Item | Value |
+|---|---|
+| **PolicyGuard v2 demo vault** | `CDZ2MZPPPCPI5DLVGPZMRY6UU52CU5OFMN3OZ5OVTYTUZXR4BJYVMFYL` (wasm `f4e60c0fe68f91d36f88ccc669f27738f98bcf5a6b57ee17f34d0ad80420937e`, `version()` = 2) |
+| Soroswap router / USDC / XLM-USDC pair | `CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD` / `CB3TLW74NBIOT3BUWOZ3TUM6RFDF6A4GVIRUQRQZABG5KPOUL4JJOV2F` / `CDVAIOYHCD4RUSLQNVFI7RIZBFT2JZMJWM4RTOLQZQXL4QAVXU5RFKDB` |
+| Passkey smart account wasm / WebAuthn verifier | `c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1` / `CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F` |
+| Relayer (fee payer, allowlisted) | `GCMCTO3O54IESJ3JMZ3YA4RTKBDOFIKULDIRAP67QGN44A7KAWLNJ5AI` (`RELAYER_SECRET`) |
+
+v2 adds `swap(agent, amount_in, min_out)`: shared spend cap, per-capability cooldowns (`last_payment_ms`, `last_swap_ms`), Reflector `lastprice` staleness check (`OracleStale=8`), oracle floor `max(min_out, value × (1 − max_slippage_bps))`, `authorize_as_current_contract` for the router's `transfer(vault, pair)`, failures → `SwapFailed=9`. Constructor `__constructor(owner, Config)`; `InvalidConfig=10`, `OracleUnavailable=7`. 13 unit tests.
+Commands: `npm run launch` (server + app), `npm run demo` (proof), `npm run test:contracts`, `npm run build`.
+Packages: passkeys use **`smart-account-kit` 0.11.1** (the name `@stellar/smart-account-kit` does not exist on npm); wallets use `@creit.tech/stellar-wallets-kit` 2.8.0 (Freighter is the `varial` module). Root `overrides` + Vite `resolve.dedupe` keep a single `@stellar/stellar-sdk` 17.4.0.
+
 ## 1. Project Overview & Goal
 Build **OrbitGuard**, a passkey-controlled Smart Account vault that delegates bounded spending authority to an autonomous AI agent on Stellar Testnet (Protocol 30 "Bell").
 - **User Flow:** A user creates a seedless Passkey Smart Account, sets a strict spending policy (e.g., max 5 XLM/USDC per session + millisecond cooldown), and authorizes an AI Agent.
@@ -40,7 +52,7 @@ Built and tested against **Protocol 30** on Stellar Testnet (RPC `getVersionInfo
   - `X-Payment-Tx: <hash>` → `getTransaction` on Testnet; requires `SUCCESS`, tx ≤ `MAX_PAYMENT_AGE_S` old, a PolicyGuard `agent_payment` event (matched by emitting contract id) with `to == payTo` and `amount ≥ price`; hash not previously used (replay store `server/.data/used-payments.json`, `409` on replay). Then returns a fresh Reflector XLM/USD signal.
 - `/agent` ✅ — `npm run agent` (402 → check instructions match our PolicyGuard → read on-chain `remaining` → simulate + sign + submit `pay` → retry with `X-Payment-Tx` → print hash + signal). `npm run agent -- --amount 6` demonstrates an over-limit attempt (rejected in simulation by PolicyGuard).
 - `npm run demo` ✅ — `agent/src/e2e.ts`: starts the server if needed, resets the session (owner), proves a valid payment unlocks the API, pre-signs a burst so the cooldown and over-limit violations land **on-chain** as failed txs (`CooldownActive`, `ExceedsSpendLimit`), checks replay is refused, and writes `testnet-proof.json`.
-- `/app` (next milestone) — React frontend featuring:
+- `/app` ✅ — React 19 + Vite Control Center (see `app/CLAUDE.md`) featuring:
   1. Passkey / Wallet connection + Testnet balance & Friendbot funder
   2. Policy configurator (Max Spend + Millisecond Cooldown)
   3. Live Agent Execution Panel ("Run Valid x402 Payment" vs. "Simulate Over-Limit Attack") with clickable `lab.stellar.org` Testnet links (`/r/testnet/contract/<id>` is the verified Lab URL format; use stellar.expert `/explorer/testnet/tx/<hash>` for transactions unless a Lab tx URL is verified).
