@@ -1,15 +1,10 @@
 import { useEffect, useState } from "react"
 import { explainError, type Chain, type VaultState } from "../lib/chain"
 import { fmtXlm, type AppConfig } from "../lib/config"
-import {
-	connectWallet,
-	createPasskey,
-	deployVault,
-	friendbot,
-	signInPasskey,
-	type OwnerMethod,
-	type OwnerSession,
-} from "../lib/owner"
+import type { OwnerMethod, OwnerSession } from "../lib/owner"
+
+// Wallet + passkey kits are heavy; load them only when the owner deck needs them.
+const owner = () => import("../lib/owner")
 import { Addr, usePoll, useToast } from "./ui"
 
 type Props = {
@@ -44,7 +39,8 @@ export function OwnerDeck({ cfg, chain, vaultId, state, session, setSession, set
 	// Silent passkey restore on load.
 	useEffect(() => {
 		if (session) return
-		signInPasskey(cfg, false)
+		owner()
+			.then((m) => m.signInPasskey(cfg, false))
 			.then((s) => s && setSession(s))
 			.catch(() => {})
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -89,7 +85,7 @@ export function OwnerDeck({ cfg, chain, vaultId, state, session, setSession, set
 							disabled={!!busy}
 							onClick={() =>
 								act("connect", "Wallet connected", async () => {
-									const s = await connectWallet(cfg, chain)
+									const s = await (await owner()).connectWallet(cfg, chain)
 									setSession(s)
 									return s
 								})
@@ -107,7 +103,7 @@ export function OwnerDeck({ cfg, chain, vaultId, state, session, setSession, set
 								disabled={!!busy}
 								onClick={() =>
 									act("passkey-new", "Passkey smart account deployed", async () => {
-										const s = await createPasskey(cfg)
+										const s = await (await owner()).createPasskey(cfg)
 										setSession(s)
 										return s
 									})
@@ -120,7 +116,7 @@ export function OwnerDeck({ cfg, chain, vaultId, state, session, setSession, set
 								disabled={!!busy}
 								onClick={() =>
 									act("passkey-in", "Signed in with passkey", async () => {
-										const s = await signInPasskey(cfg, true)
+										const s = await (await owner()).signInPasskey(cfg, true)
 										if (!s) throw new Error("No smart account found for that passkey")
 										setSession(s)
 										return s
@@ -148,7 +144,7 @@ export function OwnerDeck({ cfg, chain, vaultId, state, session, setSession, set
 								<button
 									className="btn btn-ghost"
 									disabled={!!busy}
-									onClick={() => act("friendbot", "Funded with 10 000 testnet XLM by Friendbot", () => friendbot(session.address))}
+									onClick={() => act("friendbot", "Funded with 10 000 testnet XLM by Friendbot", async () => (await owner()).friendbot(session.address))}
 								>
 									{busy === "friendbot" ? "Funding…" : "Friendbot"}
 								</button>
@@ -246,7 +242,7 @@ export function OwnerDeck({ cfg, chain, vaultId, state, session, setSession, set
 											"deploy",
 											"Your PolicyGuard vault is live",
 											async () => {
-												const r = await deployVault(session.address)
+												const r = await (await owner()).deployVault(session.address)
 												setVault(r.contractId)
 												return r
 											},

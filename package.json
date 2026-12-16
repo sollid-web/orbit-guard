@@ -1,17 +1,20 @@
 {
-  "name": "@stellar-scaffold/ui",
+  "name": "orbitguard",
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "dev": "npm start",
-    "prestart": "node scripts/dev-guard.mjs",
-    "start": "npm start --workspace app",
-    "lint": "npm run lint --workspaces --if-present",
-    "format": "prettier . --write",
-    "format:check": "prettier . --check",
+    "launch": "node scripts/launch.mjs",
+    "dev": "node scripts/launch.mjs",
+    "start": "node scripts/launch.mjs",
     "server": "npm start --workspace server",
     "agent": "npm start --workspace agent --",
-    "demo": "npm run e2e --workspace agent"
+    "demo": "npm run e2e --workspace agent",
+    "test:contracts": "cargo test -p policy-guard",
+    "build": "npm run build --workspace app",
+    "typecheck": "npm run typecheck -w server -w agent",
+    "lint": "npm run lint --workspaces --if-present",
+    "format": "prettier . --write",
+    "format:check": "prettier . --check"
   },
   "workspaces": [
     "app",
@@ -39,5 +42,8 @@
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.4.0"
+  },
+  "engines": {
+    "node": ">=22.12"
   }
 }

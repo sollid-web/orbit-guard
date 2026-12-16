@@ -25,12 +25,11 @@ export default defineConfig({
 		global: "window",
 	},
 	envPrefix: "PUBLIC_",
+	resolve: {
+		// One SDK copy shared with smart-account-kit and Stellar Wallets Kit.
+		dedupe: ["@stellar/stellar-sdk"],
+	},
 	server: {
-		proxy: {
-			"/friendbot": {
-				target: "http://localhost:8000/friendbot",
-				changeOrigin: true,
-			},
-		},
+		port: 5173,
 	},
 })
