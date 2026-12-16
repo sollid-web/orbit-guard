@@ -1,0 +1,184 @@
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { StrKey } from "@stellar/stellar-sdk"
+import { AgentBench } from "./components/AgentBench"
+import { AuditLog } from "./components/AuditLog"
+import { OraclePanel } from "./components/OraclePanel"
+import { OwnerDeck } from "./components/OwnerDeck"
+import { StateStrip } from "./components/StateStrip"
+import { usePoll } from "./components/ui"
+import { loadAudit } from "./lib/bench"
+import { Chain } from "./lib/chain"
+import { labContract, loadConfig, SERVER_URL, short, type AppConfig } from "./lib/config"
+import type { OwnerSession } from "./lib/owner"
+
+const VAULT_KEY = "orbitguard.vault"
+
+export default function App() {
+	const [cfg, setCfg] = useState<AppConfig>()
+	const [cfgError, setCfgError] = useState<string>()
+	const load = useCallback(() => {
+		setCfgError(undefined)
+		loadConfig()
+			.then(setCfg)
+			.catch((e: unknown) => setCfgError(e instanceof Error ? e.message : String(e)))
+	}, [])
+	useEffect(load, [load])
+
+	if (!cfg) {
+		return (
+			<div className="boot">
+				<Logo />
+				{cfgError ? (
+					<>
+						<h1>OrbitGuard server is offline</h1>
+						<p className="muted">
+							Could not reach <code>{SERVER_URL}</code> ({cfgError}). Start everything with <code>npm run launch</code>.
+						</p>
+						<button className="btn btn-primary" onClick={load}>
+							Retry
+						</button>
+					</>
+				) : (
+					<p className="muted">Connecting to OrbitGuard…</p>
+				)}
+			</div>
+		)
+	}
+	return <ControlCenter cfg={cfg} />
+}
+
+function ControlCenter({ cfg }: { cfg: AppConfig }) {
+	const chain = useMemo(() => new Chain(cfg), [cfg])
+	const [vaultId, setVaultIdRaw] = useState(() => {
+		const saved = localStorage.getItem(VAULT_KEY)
+		return saved && StrKey.isValidContract(saved) ? saved : cfg.demoVault
+	})
+	const setVault = (id: string) => {
+		localStorage.setItem(VAULT_KEY, id)
+		setVaultIdRaw(id)
+	}
+	const [session, setSession] = useState<OwnerSession | null>(null)
+
+	const vault = usePoll(() => chain.vault(vaultId), 5_000, [vaultId])
+	const oracle = usePoll(() => chain.oracle(), 15_000, [])
+	const audit = usePoll(() => loadAudit(), 30_000, [])
+
+	const isDemo = vaultId === cfg.demoVault
+	return (
+		<div className="shell">
+			<header className="topbar">
+				<div className="brand">
+					<Logo />
+					<div>
+						<div className="brand-name">OrbitGuard</div>
+						<div className="brand-sub">Autonomous Treasury Control Center</div>
+					</div>
+				</div>
+				<div className="topbar-right">
+					<VaultPicker cfg={cfg} vaultId={vaultId} setVault={setVault} />
+					<span className="net-pill">
+						<span className="pulse" /> Testnet · P30
+					</span>
+				</div>
+			</header>
+
+			<StateStrip state={vault.data} error={vault.error} ownerAddress={session?.address} priceStroops={BigInt(cfg.priceStroops)} />
+
+			<main className="grid">
+				<div className="col-main">
+					<AgentBench
+						vaultId={vaultId}
+						isDemo={isDemo}
+						agentAuthorized={!!vault.data?.policy}
+						onFinished={() => {
+							void vault.refresh()
+							void audit.refresh()
+						}}
+					/>
+				</div>
+				<div className="col-side">
+					<OwnerDeck
+						cfg={cfg}
+						chain={chain}
+						vaultId={vaultId}
+						state={vault.data}
+						session={session}
+						setSession={setSession}
+						setVault={setVault}
+						refresh={() => void vault.refresh()}
+					/>
+					<OraclePanel data={oracle.data} error={oracle.error} reflector={cfg.reflector} />
+				</div>
+			</main>
+
+			<AuditLog proof={audit.data?.proof ?? null} live={audit.data?.live ?? []} error={audit.error} />
+
+			<footer className="footer">
+				<span>
+					PolicyGuard <a className="link mono" href={labContract(vaultId)} target="_blank" rel="noreferrer">{short(vaultId, 6)} ↗</a>
+				</span>
+				<span>
+					Soroswap router <a className="link mono" href={labContract(cfg.router)} target="_blank" rel="noreferrer">{short(cfg.router)} ↗</a>
+				</span>
+				<span>
+					XLM SAC <a className="link mono" href={labContract(cfg.token)} target="_blank" rel="noreferrer">{short(cfg.token)} ↗</a>
+				</span>
+				<span className="muted">Stellar Hacks: Full Orbit</span>
+			</footer>
+		</div>
+	)
+}
+
+function VaultPicker({ cfg, vaultId, setVault }: { cfg: AppConfig; vaultId: string; setVault: (id: string) => void }) {
+	const [editing, setEditing] = useState(false)
+	const [value, setValue] = useState("")
+	if (editing) {
+		return (
+			<form
+				className="vault-form"
+				onSubmit={(e) => {
+					e.preventDefault()
+					if (StrKey.isValidContract(value.trim())) {
+						setVault(value.trim())
+						setEditing(false)
+					}
+				}}
+			>
+				<input autoFocus placeholder="C… PolicyGuard vault id" value={value} onChange={(e) => setValue(e.target.value)} />
+				<button className="btn small" type="submit" disabled={!StrKey.isValidContract(value.trim())}>
+					Open
+				</button>
+				<button className="btn btn-ghost small" type="button" onClick={() => setEditing(false)}>
+					Cancel
+				</button>
+			</form>
+		)
+	}
+	return (
+		<div className="vault-picker">
+			<span className="muted small">Vault</span>
+			<a className="mono link" href={labContract(vaultId)} target="_blank" rel="noreferrer">
+				{short(vaultId, 6)}
+			</a>
+			<span className={`badge ${vaultId === cfg.demoVault ? "badge-dim" : "badge-ok"}`}>{vaultId === cfg.demoVault ? "DEMO" : "YOURS"}</span>
+			{vaultId !== cfg.demoVault && (
+				<button className="btn btn-ghost small" onClick={() => setVault(cfg.demoVault)}>
+					Demo
+				</button>
+			)}
+			<button className="btn btn-ghost small" onClick={() => setEditing(true)}>
+				Open…
+			</button>
+		</div>
+	)
+}
+
+function Logo() {
+	return (
+		<svg className="logo" viewBox="0 0 32 32" aria-hidden>
+			<circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" strokeWidth="1.6" opacity=".35" />
+			<ellipse cx="16" cy="16" rx="13" ry="5" fill="none" stroke="currentColor" strokeWidth="1.6" transform="rotate(-28 16 16)" />
+			<path d="M16 8.5l6 2.4v4.6c0 3.9-2.6 6.6-6 7.9-3.4-1.3-6-4-6-7.9v-4.6z" fill="currentColor" />
+		</svg>
+	)
+}

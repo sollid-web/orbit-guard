@@ -1,0 +1,51 @@
+# AGENTS.md — OrbitGuard (Stellar Hacks: Full Orbit)
+
+## 0. Live Testnet Deployment (verified 2026-12-16)
+| Item | Value |
+|---|---|
+| **PolicyGuard Contract ID** | `CDE75HLZZ3VIDYJO2FILA5EW7PC52BXS272R7EYNO4V3FA2LEF4ANK7P` ([Lab](https://lab.stellar.org/r/testnet/contract/CDE75HLZZ3VIDYJO2FILA5EW7PC52BXS272R7EYNO4V3FA2LEF4ANK7P)) |
+| PolicyGuard Wasm hash | `b060472d10a336c409f676841378bf6848eeb9ae90de523d069f993f8b220827` |
+| Vault token | Native XLM SAC `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` (vault funded with 20 XLM) |
+| Owner / deployer | `GBFKJ3OIWWHMJLTZP6LQ6VUODTUKYHBA6GQYHNNXFQTFIT63C4YR6AH7` |
+| Agent | `GBEM4UWBC527KWYIPXFGOT76MADWEOGXXKJQSW26T5WHV7UBQXTCBKX7` — policy: 5 XLM max spend / 10 000 ms cooldown |
+| x402 merchant (`payTo`) | `GAMWW6SZRX7QQQVL22D64L2TTPZQQNZGP6OEG4Y7JYRJQJNDUB56BQ7B` — price 1 XLM per request |
+| Price oracle | Reflector SEP-40 (testnet, external CEX/DEX, USD base) `CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63` |
+
+Deploy txs: upload `b71cec981c4e57f5c1da88ee09072ae26c5666bdfae6cfd1dc0a36981115f561`, deploy `fab0d39977a06bdda523e7c8e753c6655c00a16c154ffff6ad347af297ba0133`, fund vault `d78f56369b7f3d68313b2b7c764f0d0d1c40fa43972ba599dbbddbe9a46d0f98`, set_policy `72823108cbffd8f56d817c0cfa495c36db1d501dc25059a6c05f14846b733d7e`.
+End-to-end proof hashes (valid payment, on-chain cooldown + over-limit rejections) are written by `npm run demo` to `testnet-proof.json`.
+
+## 1. Project Overview & Goal
+Build **OrbitGuard**, a passkey-controlled Smart Account vault that delegates bounded spending authority to an autonomous AI agent on Stellar Testnet (Protocol 30 "Bell").
+- **User Flow:** A user creates a seedless Passkey Smart Account, sets a strict spending policy (e.g., max 5 XLM/USDC per session + millisecond cooldown), and authorizes an AI Agent.
+- **Agent Flow:** An autonomous Node.js/CLI agent uses an **x402-style** `402 Payment Required` flow to pay micro-fees for a paywalled oracle/data feed, verifies price freshness, and acts within its policy cap. If the agent tries to exceed the policy cap or bypass the cooldown, PolicyGuard rejects it on-chain.
+
+## 2. Verified Stack & Versions
+Built and tested against **Protocol 30** on Stellar Testnet (RPC `getVersionInfo` → `protocolVersion: 30`):
+- **Stellar CLI:** `30.1.0`
+- **Rust toolchain:** `rust-toolchain.toml` → `channel = "stable"`, target `wasm32v1-none`. Build with `stellar contract build --package policy-guard`.
+- **Soroban Rust SDK:** `soroban-sdk = "30.0.0"`, pinned **in `contracts/policy-guard/Cargo.toml` only**. The workspace default stays `28.0.0` because the scaffold example contracts depend on `stellar-registry 0.1.4` (SDK 28).
+- **JavaScript/TypeScript SDK:** `@stellar/stellar-sdk@17.4.0` (exact pin). Note: v17 XDR objects are plain discriminated unions with properties (`ev.body.v0.topics`, `v.type === "scvError"`, `contractId?.value`), **not** the older method accessors (`ev.body().v0()`).
+- **Runtime:** Node.js `22.12`+ (verified on 22.23), TypeScript run via `tsx`.
+- **Workspace Structure:** Scaffold Stellar workspaces (`contracts/`, `app/`, `app-lib/`) plus npm workspaces `server/` and `agent/`.
+- **Smart Accounts & Wallets (Milestone 3):** `@stellar/smart-account-kit` (passkeys, multi-signer, spending-limit policies) + `Stellar Wallets Kit` (Varial/Freighter).
+- **Agent Payments:** x402-style HTTP 402 flow settled through `PolicyGuard.pay` on Testnet (see §3). This is *not* the facilitator-based x402 spec (`X-PAYMENT` header / signed auth entries); the payer is the PolicyGuard vault, so the server verifies the settled transaction instead.
+- **Oracle:** Reflector SEP-40 on Testnet, read via free RPC simulation (`lastprice`, `price`, `decimals`, `resolution`). Freshness enforced: reject prices older than `2 × resolution` (600 s). Pyth Hermes (`/v2/updates/price/latest`) now returns `401` without an API key, and RedStone's public API served an expired TLS certificate (both checked 2026-12-16).
+
+## 3. Architecture & Deliverables
+- `/contracts/policy-guard` ✅ — vault holding the token; owner calls `set_policy(agent, max_spend, cooldown_ms)` (resets the session) / `revoke(agent)`; agent calls `pay(agent, to, amount)` (agent `require_auth`). Rejections: `AgentNotAuthorized=1`, `InvalidAmount=2`, `InvalidPolicy=3`, `ExceedsSpendLimit=4`, `CooldownActive=5`, `Overflow=6`. Emits `agent_payment` event (topics: name, agent, to; data: `amount`, `spent`, `timestamp_ms`).
+  - **Time:** Protocol 30 has no millisecond host clock (only `get_ledger_timestamp`, seconds). PolicyGuard uses `env.ledger().timestamp() * 1000` for cooldowns, so policies are in ms but effective resolution is the ledger close time (whole seconds, ~5 s/ledger).
+  - 7 unit tests (`cargo test -p policy-guard`).
+- `/server` ✅ — Express, `GET /api/premium-signal`:
+  - No header → `402` JSON `{ contractId, function: "pay", payTo, asset, amount, network: "testnet", … }`.
+  - `X-Payment-Tx: <hash>` → `getTransaction` on Testnet; requires `SUCCESS`, tx ≤ `MAX_PAYMENT_AGE_S` old, a PolicyGuard `agent_payment` event (matched by emitting contract id) with `to == payTo` and `amount ≥ price`; hash not previously used (replay store `server/.data/used-payments.json`, `409` on replay). Then returns a fresh Reflector XLM/USD signal.
+- `/agent` ✅ — `npm run agent` (402 → check instructions match our PolicyGuard → read on-chain `remaining` → simulate + sign + submit `pay` → retry with `X-Payment-Tx` → print hash + signal). `npm run agent -- --amount 6` demonstrates an over-limit attempt (rejected in simulation by PolicyGuard).
+- `npm run demo` ✅ — `agent/src/e2e.ts`: starts the server if needed, resets the session (owner), proves a valid payment unlocks the API, pre-signs a burst so the cooldown and over-limit violations land **on-chain** as failed txs (`CooldownActive`, `ExceedsSpendLimit`), checks replay is refused, and writes `testnet-proof.json`.
+- `/app` (next milestone) — React frontend featuring:
+  1. Passkey / Wallet connection + Testnet balance & Friendbot funder
+  2. Policy configurator (Max Spend + Millisecond Cooldown)
+  3. Live Agent Execution Panel ("Run Valid x402 Payment" vs. "Simulate Over-Limit Attack") with clickable `lab.stellar.org` Testnet links (`/r/testnet/contract/<id>` is the verified Lab URL format; use stellar.expert `/explorer/testnet/tx/<hash>` for transactions unless a Lab tx URL is verified).
+
+## 4. Coding & Verification Rules for AI Assistant
+- Query **Stellar Raven MCP** and the installed **Stellar Skills** before writing Soroban `30.0.0`, `x402`, or `smart-account-kit` code. If Raven is unreachable (it returned HTTP 405 on 2026-12-16) or a skill targets an older protocol, verify against the published crate/package source (`static.crates.io`, `node_modules/**/*.d.ts`) — never guess API signatures.
+- Never hardcode private keys; testnet keys live in `.env` (gitignored, `DEPLOYER_SECRET`, `AGENT_SECRET`). Don't prefix app variables with `STELLAR_` — the Stellar CLI auto-loads `.env` and would read them. Keep `.env.example` complete; `npm run demo` runs the project.
+- Document every deployed Testnet Contract ID and sample Transaction Hash at the top of `README.md`.

@@ -1,0 +1,30 @@
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Keypair } from "@stellar/stellar-sdk";
+import { env } from "../../agent/src/stellar.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+export const ROOT = resolve(here, "../..");
+export const DATA_DIR = resolve(here, "../.data");
+
+export const PORT = Number(process.env.SERVER_PORT ?? 4021);
+export const MERCHANT = env("MERCHANT_PUBLIC");
+export const PRICE = BigInt(env("PRICE_STROOPS"));
+export const MAX_PAYMENT_AGE_S = Number(process.env.MAX_PAYMENT_AGE_S ?? 300);
+
+/** Current PolicyGuard build (has `swap`); new vaults are deployed from it. */
+export const POLICY_GUARD_WASM_HASH = env("POLICY_GUARD_WASM_HASH");
+/** Builds whose `agent_payment` events the paywall accepts (v1 + v2). */
+export const ACCEPTED_WASM_HASHES = (process.env.POLICY_GUARD_ACCEPTED_WASM_HASHES ?? POLICY_GUARD_WASM_HASH)
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+/** Smart-account build the relayer will sponsor deployments for. */
+export const SMART_ACCOUNT_WASM_HASH = env("SMART_ACCOUNT_WASM_HASH");
+export const WEBAUTHN_VERIFIER_ID = env("WEBAUTHN_VERIFIER_ID");
+
+export const ownerKp = Keypair.fromSecret(env("DEPLOYER_SECRET"));
+export const relayerKp = Keypair.fromSecret(env("RELAYER_SECRET"));
+
+export const DEFAULT_POLICY = { maxSpend: 5n * 10_000_000n, cooldownMs: 10_000n };

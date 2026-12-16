@@ -1,0 +1,95 @@
+import type { Proof, RunResult } from "../lib/bench"
+import { labContract, short } from "../lib/config"
+import { TxLink } from "./ui"
+
+const PROOF_LABELS: Record<string, string> = {
+	setPolicy: "Owner set_policy",
+	validPayment: "Valid x402 payment",
+	oracleGuardedSwap: "Oracle-guarded Soroswap swap",
+	cooldownBurstPayment: "Burst payment #1",
+	cooldownViolation: "Cooldown violation → rejected",
+	overLimitViolation: "6 XLM drain → rejected",
+}
+const ACTION_LABELS: Record<string, string> = {
+	cycle: "Autonomous cycle",
+	cooldown: "Cooldown attack",
+	overspend: "Overspend attack",
+	replay: "Replay attack",
+	reset: "Demo session reset",
+}
+
+export function AuditLog({ proof, live, error }: { proof: Proof | null; live: RunResult[]; error?: string }) {
+	return (
+		<section className="panel audit">
+			<header className="panel-head">
+				<h2>Audit log</h2>
+				<span className="chip">every entry links to a Testnet transaction</span>
+			</header>
+			{error && <p className="bad-text small">Could not load audit log: {error}</p>}
+
+			{proof && (
+				<div className="proof">
+					<div className="proof-head">
+						<span className="badge badge-ok">VERIFIED PROOF</span>
+						<span>
+							<code>npm run demo</code> · {new Date(proof.generatedAt).toLocaleString()} · vault{" "}
+							<a className="mono link" href={labContract(proof.policyGuardContractId)} target="_blank" rel="noreferrer">
+								{short(proof.policyGuardContractId)} ↗
+							</a>
+						</span>
+					</div>
+					<ul className="proof-checks">
+						{proof.checks.map((c) => (
+							<li key={c.name} className={c.pass ? "ok-text" : "bad-text"}>
+								{c.pass ? "✓" : "✗"} {c.name}
+							</li>
+						))}
+					</ul>
+					<div className="proof-txs">
+						{Object.entries(proof.transactions)
+							.filter((e): e is [string, string] => !!e[1])
+							.map(([k, h]) => (
+								<div key={k} className="proof-tx">
+									<span className="muted">{PROOF_LABELS[k] ?? k}</span>
+									<TxLink hash={h} />
+								</div>
+							))}
+					</div>
+				</div>
+			)}
+
+			<table className="audit-table">
+				<thead>
+					<tr>
+						<th>Time</th>
+						<th>Run</th>
+						<th>Outcome</th>
+						<th>Transactions</th>
+					</tr>
+				</thead>
+				<tbody>
+					{live.length === 0 ? (
+						<tr>
+							<td colSpan={4} className="muted">
+								No live runs yet — use the bench above.
+							</td>
+						</tr>
+					) : (
+						live.slice(0, 25).map((r) => (
+							<tr key={r.id}>
+								<td className="mono muted">{new Date(r.ts).toLocaleTimeString()}</td>
+								<td>{ACTION_LABELS[r.action] ?? r.action}</td>
+								<td className={r.ok ? "ok-text" : "bad-text"}>{r.summary}</td>
+								<td className="tx-cell">
+									{Object.entries(r.txHashes).map(([k, h]) => (
+										<TxLink key={k} hash={h} label={`${k} ${h.slice(0, 6)}`} />
+									))}
+								</td>
+							</tr>
+						))
+					)}
+				</tbody>
+			</table>
+		</section>
+	)
+}

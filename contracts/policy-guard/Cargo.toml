@@ -1,0 +1,25 @@
+[package]
+name = "policy-guard"
+description = "OrbitGuard: bounded, rate-limited spending authority for an autonomous AI agent"
+edition.workspace = true
+license.workspace = true
+publish = false
+version.workspace = true
+authors.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[package.metadata.stellar]
+cargo_inherit = true
+
+[lib]
+crate-type = ["lib", "cdylib"]
+doctest = false
+
+# Pinned here (not via workspace) because the scaffold's example contracts
+# still build against soroban-sdk 28; OrbitGuard targets Protocol 30.
+[dependencies]
+soroban-sdk = "30.0.0"
+
+[dev-dependencies]
+soroban-sdk = { version = "30.0.0", features = ["testutils"] }

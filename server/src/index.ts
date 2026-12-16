@@ -1,0 +1,203 @@
+/**
+ * OrbitGuard server.
+ *
+ *   GET  /api/premium-signal          x402-style paywall (402 → X-Payment-Tx → data)
+ *   GET  /api/config                  public deployment config for the app
+ *   GET  /api/audit                   verified proof + live audit log
+ *   POST /api/control/:action         agent bench (NDJSON stream):
+ *                                     cycle | cooldown | overspend | replay | reset
+ *   POST /api/vaults                  deploy a PolicyGuard vault for an owner
+ *   POST /api/relay                   fee-sponsoring relayer (smart-account-kit)
+ */
+import { readFileSync } from "node:fs";
+import express, { type NextFunction, type Request, type Response } from "express";
+import { StrKey } from "@stellar/stellar-sdk";
+import { AGENT } from "../../agent/src/core.js";
+import {
+  DEMO_VAULT,
+  NETWORK_PASSPHRASE,
+  QUOTE_TOKEN,
+  REFLECTOR,
+  ROUTER,
+  RPC_URL,
+  rpcServer,
+  TOKEN,
+} from "../../agent/src/stellar.js";
+import {
+  ACCEPTED_WASM_HASHES,
+  MAX_PAYMENT_AGE_S,
+  MERCHANT,
+  ownerKp,
+  PORT,
+  POLICY_GUARD_WASM_HASH,
+  PRICE,
+  relayerKp,
+  ROOT,
+  SMART_ACCOUNT_WASM_HASH,
+  WEBAUTHN_VERIFIER_ID,
+} from "./config.js";
+import { auditLog, deployVault, handleControl } from "./control.js";
+import {
+  claim,
+  isUsed,
+  OracleError,
+  PaymentError,
+  premiumSignal,
+  release,
+  verifyPayment,
+} from "./paywall.js";
+import { relay, RelayRefused } from "./relayer.js";
+
+const app = express();
+app.use(express.json({ limit: "256kb" }));
+
+// CORS: the app runs on another port (and may be hosted elsewhere).
+app.use((req: Request, res: Response, next: NextFunction) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Payment-Tx, X-Client-Name, X-Client-Version");
+  res.setHeader("Access-Control-Expose-Headers", "X-Payment-Required");
+  if (req.method === "OPTIONS") return res.sendStatus(204);
+  next();
+});
+
+// Tiny per-IP rate limiter for endpoints that spend server-held testnet XLM.
+const hits = new Map<string, number[]>();
+const limit = (max: number, windowMs: number) => (req: Request, res: Response, next: NextFunction) => {
+  const key = `${req.path}:${req.ip}`;
+  const now = Date.now();
+  const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
+  if (recent.length >= max) return res.status(429).json({ success: false, error: "Rate limited, try again shortly" });
+  recent.push(now);
+  hits.set(key, recent);
+  next();
+};
+
+// ---------------------------------------------------------------- public info
+app.get("/health", async (_req, res) => {
+  try {
+    const ledger = await rpcServer.getLatestLedger();
+    res.json({ ok: true, ledger: ledger.sequence, demoVault: DEMO_VAULT });
+  } catch (e) {
+    res.status(503).json({ ok: false, error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+app.get("/api/config", (_req, res) => {
+  res.json({
+    network: "testnet",
+    rpcUrl: RPC_URL,
+    networkPassphrase: NETWORK_PASSPHRASE,
+    demoVault: DEMO_VAULT,
+    demoOwner: ownerKp.publicKey(),
+    agent: AGENT,
+    merchant: MERCHANT,
+    relayer: relayerKp.publicKey(),
+    priceStroops: PRICE.toString(),
+    policyGuardWasmHash: POLICY_GUARD_WASM_HASH,
+    token: TOKEN,
+    quoteToken: QUOTE_TOKEN,
+    router: ROUTER,
+    reflector: REFLECTOR,
+    smartAccount: { accountWasmHash: SMART_ACCOUNT_WASM_HASH, webauthnVerifierAddress: WEBAUTHN_VERIFIER_ID },
+  });
+});
+
+app.get("/api/audit", (_req, res) => {
+  let proof: unknown = null;
+  try {
+    proof = JSON.parse(readFileSync(`${ROOT}/testnet-proof.json`, "utf8"));
+  } catch {}
+  res.json({ proof, live: auditLog() });
+});
+
+// ---------------------------------------------------------------- paywall
+function paymentRequired(res: Response, vault: string, error?: string) {
+  const body = {
+    error: error ?? "Payment Required",
+    network: "testnet",
+    networkPassphrase: NETWORK_PASSPHRASE,
+    contractId: vault,
+    acceptedWasmHashes: ACCEPTED_WASM_HASHES,
+    function: "pay",
+    payTo: MERCHANT,
+    asset: TOKEN,
+    amount: PRICE.toString(),
+    amountDisplay: `${Number(PRICE) / 1e7} XLM`,
+    maxPaymentAgeSeconds: MAX_PAYMENT_AGE_S,
+    instructions:
+      "Invoke pay(agent, payTo, amount) on a PolicyGuard vault on Stellar Testnet, then retry with header X-Payment-Tx: <tx hash>.",
+  };
+  res.setHeader("X-Payment-Required", Buffer.from(JSON.stringify(body)).toString("base64"));
+  res.status(402).json(body);
+}
+
+app.get("/api/premium-signal", async (req: Request, res: Response) => {
+  const vault = typeof req.query.vault === "string" && StrKey.isValidContract(req.query.vault) ? req.query.vault : DEMO_VAULT;
+  const hash = req.header("X-Payment-Tx")?.trim().toLowerCase();
+  if (!hash) return paymentRequired(res, vault);
+  if (!/^[0-9a-f]{64}$/.test(hash)) return paymentRequired(res, vault, "Malformed X-Payment-Tx");
+  if (isUsed(hash)) return res.status(409).json({ error: "Payment already used (replay rejected)", txHash: hash });
+
+  claim(hash);
+  let consumed = false;
+  try {
+    const payment = await verifyPayment(hash);
+    const data = await premiumSignal(); // before consuming: an oracle outage must not burn a payment
+    consumed = true;
+    console.log(`[x402] ${payment.amount} stroops from vault ${payment.vault} tx=${hash}`);
+    res.json({ data, payment: { ...payment, explorer: `https://stellar.expert/explorer/testnet/tx/${hash}` } });
+  } catch (e) {
+    if (e instanceof PaymentError) return paymentRequired(res, vault, e.message);
+    if (e instanceof OracleError) return res.status(503).json({ error: e.message });
+    console.error(e);
+    res.status(500).json({ error: "Verification error" });
+  } finally {
+    release(hash, consumed);
+  }
+});
+
+// ---------------------------------------------------------------- agent bench
+app.post("/api/control/:action", limit(20, 60_000), (req, res) => {
+  handleControl(req, res).catch((e) => {
+    console.error(e);
+    if (!res.headersSent) res.status(500).json({ error: String(e) });
+    else res.end();
+  });
+});
+
+// ---------------------------------------------------------------- vault factory
+app.post("/api/vaults", limit(5, 3_600_000), async (req: Request, res: Response) => {
+  const owner = String((req.body as { owner?: string } | undefined)?.owner ?? "");
+  if (!StrKey.isValidEd25519PublicKey(owner) && !StrKey.isValidContract(owner)) {
+    return res.status(400).json({ error: "owner must be a G… account or C… smart account" });
+  }
+  try {
+    const out = await deployVault(owner);
+    console.log(`[vaults] deployed ${out.contractId} for ${owner}`);
+    res.json(out);
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+// ---------------------------------------------------------------- relayer
+app.post("/api/relay", limit(30, 3_600_000), async (req: Request, res: Response) => {
+  const body = req.body as { func?: string; auth?: string[]; xdr?: string };
+  if (body.xdr) return res.status(400).json({ success: false, error: "Fee-bump ({xdr}) relaying is not supported" });
+  if (!body.func) return res.status(400).json({ success: false, error: "Missing func" });
+  try {
+    const out = await relay(body.func, body.auth ?? []);
+    console.log(`[relay] ${out.purpose} ${out.hash}`);
+    res.json({ success: true, data: out });
+  } catch (e) {
+    const status = e instanceof RelayRefused ? 403 : 500;
+    res.status(status).json({ success: false, error: e instanceof Error ? e.message : String(e) });
+  }
+});
+
+app.listen(PORT, () => {
+  console.log(`OrbitGuard server  http://localhost:${PORT}`);
+  console.log(`  demo vault ${DEMO_VAULT}  agent ${AGENT}  relayer ${relayerKp.publicKey()}`);
+});
