@@ -3,10 +3,12 @@ extern crate std;
 
 use super::*;
 use soroban_sdk::{
-    contract, contractimpl, contracttype,
-    testutils::{Address as _, AuthorizedFunction, AuthorizedInvocation, Ledger, MockAuth, MockAuthInvoke},
+    Address, Env, IntoVal, Symbol, Vec, contract, contractimpl, contracttype,
+    testutils::{
+        Address as _, AuthorizedFunction, AuthorizedInvocation, Ledger, MockAuth, MockAuthInvoke,
+    },
     token::{StellarAssetClient, TokenClient},
-    vec, Address, Env, IntoVal, Symbol, Vec,
+    vec,
 };
 
 const UNIT: i128 = 10_000_000; // 7 decimals
@@ -134,7 +136,7 @@ fn setup() -> Setup<'static> {
 
     // Policy: max 5 XLM per session, 10 000 ms cooldown.
     let guard = PolicyGuardClient::new(&env, &guard_id);
-    guard.set_policy(&agent, &(5 * UNIT), &10_000);
+    guard.set_policy(&agent, &(5 * UNIT), &10_000, &vec![&env, merchant.clone()]);
 
     Setup {
         xlm: TokenClient::new(&env, &xlm_sac.address()),
@@ -243,11 +245,12 @@ fn set_policy_requires_owner_and_resets_session() {
     s.guard.pay(&s.agent, &s.merchant, &(5 * UNIT));
     assert_eq!(s.guard.remaining(&s.agent), 0);
 
-    s.guard.set_policy(&s.agent, &(2 * UNIT), &500);
+    let payees = vec![&s.env, s.merchant.clone()];
+    s.guard.set_policy(&s.agent, &(2 * UNIT), &500, &payees);
     assert_eq!(s.env.auths()[0].0, s.owner);
     assert_eq!(s.guard.remaining(&s.agent), 2 * UNIT);
     assert_eq!(
-        s.guard.try_set_policy(&s.agent, &0, &500),
+        s.guard.try_set_policy(&s.agent, &0, &500, &payees),
         Err(Ok(Error::InvalidPolicy))
     );
 }
@@ -256,8 +259,17 @@ fn set_policy_requires_owner_and_resets_session() {
 fn set_policy_without_owner_auth_fails() {
     let s = setup();
     s.env.set_auths(&[]);
-    assert!(s.guard.try_set_policy(&s.agent, &(100 * UNIT), &0).is_err());
+    assert!(
+        s.guard
+            .try_set_policy(&s.agent, &(100 * UNIT), &0, &vec![&s.env, s.agent.clone()])
+            .is_err()
+    );
     assert!(s.guard.try_revoke(&s.agent).is_err());
+    assert!(
+        s.guard
+            .try_withdraw(&s.xlm.address, &s.agent, &UNIT)
+            .is_err()
+    );
 }
 
 #[test]
@@ -370,6 +382,91 @@ fn transfer_ownership_moves_control() {
     assert_eq!(s.env.auths()[0].0, s.owner);
     assert_eq!(s.guard.owner(), passkey_account);
 
-    s.guard.set_policy(&s.agent, &UNIT, &0);
+    s.guard
+        .set_policy(&s.agent, &UNIT, &0, &vec![&s.env, s.merchant.clone()]);
     assert_eq!(s.env.auths()[0].0, passkey_account);
+}
+
+// ------------------------------------------------------------------ payees
+
+#[test]
+fn payment_to_unlisted_payee_reverts() {
+    let s = setup();
+    let attacker = Address::generate(&s.env);
+    assert_eq!(
+        s.guard.try_pay(&s.agent, &attacker, &UNIT),
+        Err(Ok(Error::PayeeNotAllowed))
+    );
+    assert_eq!(s.xlm.balance(&attacker), 0);
+    // A rejected payment consumes neither budget nor cooldown.
+    assert_eq!(s.guard.remaining(&s.agent), 5 * UNIT);
+    assert_eq!(s.guard.pay(&s.agent, &s.merchant, &UNIT), UNIT);
+}
+
+#[test]
+fn empty_payee_list_allows_swap_but_not_pay() {
+    let s = setup();
+    s.guard
+        .set_policy(&s.agent, &(5 * UNIT), &0, &Vec::new(&s.env));
+    assert_eq!(
+        s.guard.try_pay(&s.agent, &s.merchant, &UNIT),
+        Err(Ok(Error::PayeeNotAllowed))
+    );
+    assert!(s.guard.try_swap(&s.agent, &UNIT, &0).is_ok());
+}
+
+#[test]
+fn too_many_payees_rejected() {
+    let s = setup();
+    let mut payees = Vec::new(&s.env);
+    for _ in 0..=MAX_PAYEES {
+        payees.push_back(Address::generate(&s.env));
+    }
+    assert_eq!(
+        s.guard.try_set_policy(&s.agent, &UNIT, &0, &payees),
+        Err(Ok(Error::InvalidPolicy))
+    );
+}
+
+// ------------------------------------------------------------------ withdraw
+
+#[test]
+fn owner_withdraws_vault_xlm_and_swap_proceeds() {
+    let s = setup();
+    let out = s.guard.swap(&s.agent, &UNIT, &0);
+    assert!(out > 0);
+
+    s.guard.withdraw(&s.usdc.address, &s.owner, &out);
+    assert_eq!(
+        s.env.auths()[0],
+        (
+            s.owner.clone(),
+            AuthorizedInvocation {
+                function: AuthorizedFunction::Contract((
+                    s.guard.address.clone(),
+                    Symbol::new(&s.env, "withdraw"),
+                    (s.usdc.address.clone(), s.owner.clone(), out).into_val(&s.env),
+                )),
+                sub_invocations: std::vec![],
+            }
+        )
+    );
+    assert_eq!(s.usdc.balance(&s.owner), out);
+    assert_eq!(s.usdc.balance(&s.guard.address), 0);
+
+    s.guard.withdraw(&s.xlm.address, &s.owner, &(10 * UNIT));
+    assert_eq!(
+        s.xlm.balance(&s.guard.address),
+        100 * UNIT - UNIT - 10 * UNIT
+    );
+    assert_eq!(
+        s.guard.try_withdraw(&s.xlm.address, &s.owner, &0),
+        Err(Ok(Error::InvalidAmount))
+    );
+}
+
+#[test]
+fn version_is_3() {
+    let s = setup();
+    assert_eq!(s.guard.version(), 3);
 }

@@ -8,6 +8,7 @@ export type Policy = {
 	spent: bigint
 	last_payment_ms: bigint
 	last_swap_ms: bigint
+	payees: string[]
 }
 
 export type VaultState = {
@@ -40,6 +41,7 @@ export const GUARD_ERRORS: Record<number, string> = {
 	8: "OracleStale",
 	9: "SwapFailed",
 	10: "InvalidConfig",
+	11: "PayeeNotAllowed",
 }
 
 export function explainError(e: unknown): string {

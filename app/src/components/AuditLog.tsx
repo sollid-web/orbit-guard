@@ -9,6 +9,9 @@ const PROOF_LABELS: Record<string, string> = {
 	cooldownBurstPayment: "Burst payment #1",
 	cooldownViolation: "Cooldown violation → rejected",
 	overLimitViolation: "6 XLM drain → rejected",
+	payeeViolation: "Unlisted payee → rejected",
+	stolenHashPayment: "Payment a thief tried to redeem",
+	ownerWithdraw: "Owner withdraw",
 }
 const ACTION_LABELS: Record<string, string> = {
 	cycle: "Autonomous cycle",
@@ -16,6 +19,9 @@ const ACTION_LABELS: Record<string, string> = {
 	overspend: "Overspend attack",
 	replay: "Replay attack",
 	reset: "Demo session reset",
+	payee: "Payee attack",
+	steal: "Stolen-hash attack",
+	withdraw: "Owner withdraw",
 }
 
 export function AuditLog({ proof, live, error }: { proof: Proof | null; live: RunResult[]; error?: string }) {

@@ -1,79 +1,80 @@
 {
-  "generatedAt": "2026-12-16T12:43:52.524Z",
+  "generatedAt": "2026-12-17T06:12:36.315Z",
   "network": "testnet",
-  "policyGuardContractId": "CDZ2MZPPPCPI5DLVGPZMRY6UU52CU5OFMN3OZ5OVTYTUZXR4BJYVMFYL",
+  "policyGuardContractId": "CAHOKMGZ7LELPS3LWZDRJO4B6G7VNHOJ5UN5OVIHQXWAA2NTVQP6VXSM",
   "agent": "GBEM4UWBC527KWYIPXFGOT76MADWEOGXXKJQSW26T5WHV7UBQXTCBKX7",
   "finalPolicy": {
     "cooldown_ms": "10000",
-    "last_payment_ms": "1797425009000",
-    "last_swap_ms": "1797424999000",
+    "last_payment_ms": "1797487949000",
+    "last_swap_ms": "1797487904000",
     "max_spend": "50000000",
-    "spent": "25000000"
+    "payees": "GAMWW6SZRX7QQQVL22D64L2TTPZQQNZGP6OEG4Y7JYRJQJNDUB56BQ7B",
+    "spent": "35000000"
   },
   "signal": {
     "pair": "XLM/USD",
-    "price": 0.11480027233086,
-    "previousPrice": 0.11507932430576,
-    "changePct": -0.2424866296212944,
-    "volatility1hPct": 0.6056529802338887,
-    "rangePct": 0.9571491409896555,
+    "price": 0.1166599816702,
+    "previousPrice": 0.11686426774507,
+    "changePct": -0.17480627638520843,
+    "volatility1hPct": 0.4767882740553138,
+    "rangePct": 1.0756569742996567,
     "signal": "HOLD",
     "series": [
       {
-        "t": 1797420900,
-        "p": 0.11557768150421
+        "t": 1797483900,
+        "p": 0.11562058683901
       },
       {
-        "t": 1797421200,
-        "p": 0.11545313162939
+        "t": 1797484200,
+        "p": 0.11597349094542
       },
       {
-        "t": 1797421500,
-        "p": 0.11546440020532
+        "t": 1797484500,
+        "p": 0.1160607772659
       },
       {
-        "t": 1797421800,
-        "p": 0.11522969337249
+        "t": 1797484800,
+        "p": 0.11623702933571
       },
       {
-        "t": 1797422100,
-        "p": 0.11528641876955
+        "t": 1797485100,
+        "p": 0.11642382206877
       },
       {
-        "t": 1797422400,
-        "p": 0.11530576567224
+        "t": 1797485400,
+        "p": 0.11654169607741
       },
       {
-        "t": 1797422700,
-        "p": 0.1150640711747
+        "t": 1797485700,
+        "p": 0.1165016381674
       },
       {
-        "t": 1797423000,
-        "p": 0.11507119764759
+        "t": 1797486000,
+        "p": 0.11652270512292
       },
       {
-        "t": 1797423300,
-        "p": 0.11483462882224
+        "t": 1797486300,
+        "p": 0.11650085827337
       },
       {
-        "t": 1797423600,
-        "p": 0.11448191880181
+        "t": 1797486600,
+        "p": 0.11636341493048
       },
       {
-        "t": 1797423900,
-        "p": 0.11479102769671
+        "t": 1797486900,
+        "p": 0.1164790795298
       },
       {
-        "t": 1797424200,
-        "p": 0.11497021017097
+        "t": 1797487200,
+        "p": 0.11655324420346
       },
       {
-        "t": 1797424500,
-        "p": 0.11507932430576
+        "t": 1797487500,
+        "p": 0.11686426774507
       },
       {
-        "t": 1797424800,
-        "p": 0.11480027233086
+        "t": 1797487800,
+        "p": 0.1166599816702
       }
     ],
     "oracle": {
@@ -81,26 +82,32 @@
       "contractId": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
       "resolutionSeconds": 300
     },
-    "publishedAt": "2026-12-16T12:40:00.000Z",
-    "ageSeconds": 191,
+    "publishedAt": "2026-12-17T06:10:00.000Z",
+    "ageSeconds": 102,
     "maxAgeSeconds": 600,
     "fresh": true
   },
   "transactions": {
-    "setPolicy": "d70f758a9adb41bfe2faa880931c86d39144f5acf1ec320e3ed494e22a64516e",
-    "validPayment": "545a3f150c10b4821238a7221e39e88e507f76ef2f327e593ae240e792a506ca",
-    "oracleGuardedSwap": "82ad187e1c576c5716b6f29f4b10f56bb412be08f761a6ac7bd5b7be358de1d3",
-    "cooldownBurstPayment": "456ebbd69ab35334df33680d59582577c0946e9897d6904bcacf5c5dc75be3ad",
-    "cooldownViolation": "ab2ae46c2b1b581dcc409c9437f2bab4463f8967e326b4f480ad62d157291067",
-    "overLimitViolation": "25b0cee641e6c4f81fcd12c09abee360054aeb53803d8286a5223cf49870fccf"
+    "setPolicy": "3f666111f93868b535f80e6ff8a63618c4ead026592a0c05c96427ee07691c8a",
+    "validPayment": "c80f05a798751fbb4bdb29ec405ea6744464d13749c5ecda5abe698cd59ca9c2",
+    "oracleGuardedSwap": "4f3407ebad4f26038de7fc96931b3c113c7399a06de61e9273643dc38bb982e2",
+    "cooldownBurstPayment": "462a6d8adc0d37094750225b80f7141b36abfa8768d3cbe85f259397f8b0452b",
+    "cooldownViolation": "f8581df3c4e84523a084c67a55e426e2421d3692bae1cff518e5cdb19f151d25",
+    "overLimitViolation": "a62b994b637007b8efc0671260037139fcb7a43e7bb19c42e68b768052c823e0",
+    "payeeViolation": "e3662db77836683aa9969da2f20063ca73b98416864938dc108673f7484d20cc",
+    "stolenHashPayment": "5eae1b350d6416466e00e44a9377f01f4d463c8f2e61b10bef6c26ad64b0d72b",
+    "ownerWithdraw": "9d6e5068fb3817f74467bf774bc4a49f68a11070eb119c6e10c83fdfeba9d76c"
   },
   "explorer": {
-    "setPolicy": "https://stellar.expert/explorer/testnet/tx/d70f758a9adb41bfe2faa880931c86d39144f5acf1ec320e3ed494e22a64516e",
-    "validPayment": "https://stellar.expert/explorer/testnet/tx/545a3f150c10b4821238a7221e39e88e507f76ef2f327e593ae240e792a506ca",
-    "oracleGuardedSwap": "https://stellar.expert/explorer/testnet/tx/82ad187e1c576c5716b6f29f4b10f56bb412be08f761a6ac7bd5b7be358de1d3",
-    "cooldownBurstPayment": "https://stellar.expert/explorer/testnet/tx/456ebbd69ab35334df33680d59582577c0946e9897d6904bcacf5c5dc75be3ad",
-    "cooldownViolation": "https://stellar.expert/explorer/testnet/tx/ab2ae46c2b1b581dcc409c9437f2bab4463f8967e326b4f480ad62d157291067",
-    "overLimitViolation": "https://stellar.expert/explorer/testnet/tx/25b0cee641e6c4f81fcd12c09abee360054aeb53803d8286a5223cf49870fccf"
+    "setPolicy": "https://stellar.expert/explorer/testnet/tx/3f666111f93868b535f80e6ff8a63618c4ead026592a0c05c96427ee07691c8a",
+    "validPayment": "https://stellar.expert/explorer/testnet/tx/c80f05a798751fbb4bdb29ec405ea6744464d13749c5ecda5abe698cd59ca9c2",
+    "oracleGuardedSwap": "https://stellar.expert/explorer/testnet/tx/4f3407ebad4f26038de7fc96931b3c113c7399a06de61e9273643dc38bb982e2",
+    "cooldownBurstPayment": "https://stellar.expert/explorer/testnet/tx/462a6d8adc0d37094750225b80f7141b36abfa8768d3cbe85f259397f8b0452b",
+    "cooldownViolation": "https://stellar.expert/explorer/testnet/tx/f8581df3c4e84523a084c67a55e426e2421d3692bae1cff518e5cdb19f151d25",
+    "overLimitViolation": "https://stellar.expert/explorer/testnet/tx/a62b994b637007b8efc0671260037139fcb7a43e7bb19c42e68b768052c823e0",
+    "payeeViolation": "https://stellar.expert/explorer/testnet/tx/e3662db77836683aa9969da2f20063ca73b98416864938dc108673f7484d20cc",
+    "stolenHashPayment": "https://stellar.expert/explorer/testnet/tx/5eae1b350d6416466e00e44a9377f01f4d463c8f2e61b10bef6c26ad64b0d72b",
+    "ownerWithdraw": "https://stellar.expert/explorer/testnet/tx/9d6e5068fb3817f74467bf774bc4a49f68a11070eb119c6e10c83fdfeba9d76c"
   },
   "checks": [
     {
@@ -121,6 +128,18 @@
     },
     {
       "name": "Replayed X-Payment-Tx refused (HTTP 409)",
+      "pass": true
+    },
+    {
+      "name": "Payment to unlisted payee rejected on-chain (PayeeNotAllowed)",
+      "pass": true
+    },
+    {
+      "name": "Stolen payment hash refused without the agent's signature (HTTP 402)",
+      "pass": true
+    },
+    {
+      "name": "Owner withdraws from the vault on-chain",
       "pass": true
     }
   ]

@@ -22,7 +22,7 @@ export type RunResult = {
 	steps: Step[]
 	ms?: number
 }
-export type BenchAction = "cycle" | "cooldown" | "overspend" | "replay" | "reset"
+export type BenchAction = "cycle" | "cooldown" | "overspend" | "payee" | "steal" | "replay" | "reset" | "withdraw"
 
 export async function runBench(action: BenchAction, vault: string, onStep: (s: Step) => void): Promise<RunResult> {
 	const res = await fetch(`${SERVER_URL}/api/control/${action}`, {

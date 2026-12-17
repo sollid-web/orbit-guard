@@ -12,6 +12,7 @@
     "test:contracts": "cargo test -p policy-guard",
     "build": "npm run build --workspace app",
     "typecheck": "npm run typecheck -w server -w agent",
+    "check": "npm run test:contracts && npm run typecheck && npm run lint --workspace app && npm run build",
     "lint": "npm run lint --workspaces --if-present",
     "format": "prettier . --write",
     "format:check": "prettier . --check"

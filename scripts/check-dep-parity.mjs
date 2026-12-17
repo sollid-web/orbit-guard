@@ -11,7 +11,7 @@
 //
 // Edit MUST_MATCH to curate which shared deps are enforced.
 
-import { readFileSync, readdirSync } from "node:fs"
+import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -27,6 +27,13 @@ const MUST_MATCH = [
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const templatesDir = join(repoRoot, "templates")
+
+// OrbitGuard is a single instantiated app, not the multi-template monorepo:
+// with no templates/ there is nothing to compare.
+if (!existsSync(templatesDir)) {
+	console.log("No templates/ directory — dependency parity check skipped.")
+	process.exit(0)
+}
 
 const templates = readdirSync(templatesDir, { withFileTypes: true })
 	.filter((d) => d.isDirectory())

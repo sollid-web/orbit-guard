@@ -10,7 +10,7 @@ import { IndexedDBStorage, SmartAccountKit } from "smart-account-kit"
 import type { Chain } from "./chain"
 import { SERVER_URL, type AppConfig } from "./config"
 
-export type OwnerMethod = "set_policy" | "revoke" | "transfer_ownership"
+export type OwnerMethod = "set_policy" | "revoke" | "transfer_ownership" | "withdraw"
 
 export interface OwnerSession {
 	kind: "wallet" | "passkey"

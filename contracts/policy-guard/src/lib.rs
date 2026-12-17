@@ -1,4 +1,4 @@
-//! OrbitGuard PolicyGuard vault (v2).
+//! OrbitGuard PolicyGuard vault (v3).
 //!
 //! The owner (a wallet G-address or a passkey smart account C-address) funds
 //! this contract and delegates bounded authority to AI agents. Per agent:
@@ -6,6 +6,8 @@
 //!                     session (x402 payments + swap inputs), token base units
 //!   * `cooldown_ms` – minimum gap between two calls of the same capability
 //!                     (`pay` and `swap` are rate-limited independently)
+//!   * `payees`      – the only addresses `pay` may send to (empty = the
+//!                     agent may swap but not pay)
 //!
 //! Capabilities:
 //!   * `pay`  – x402 micro-payment from the vault to a merchant.
@@ -14,15 +16,17 @@
 //!              prices, and enforces an oracle-derived minimum output so a
 //!              skewed pool cannot drain the vault. Proceeds stay in the vault.
 //!
+//! The owner can `withdraw` any token (vault XLM, swap proceeds) at any time.
+//!
 //! Time: Protocol 30 exposes only `env.ledger().timestamp()` (u64 seconds).
 //! Cooldowns are configured in ms and compared against `timestamp() * 1000`;
 //! effective resolution is the ledger close time (~5 s).
 #![no_std]
 
 use soroban_sdk::{
+    Address, Env, IntoVal, Symbol, Vec,
     auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
-    contract, contractclient, contracterror, contractevent, contractimpl, contracttype, token,
-    vec, Address, Env, IntoVal, Symbol, Vec,
+    contract, contractclient, contracterror, contractevent, contractimpl, contracttype, token, vec,
 };
 
 const DAY_IN_LEDGERS: u32 = 17_280;
@@ -30,6 +34,8 @@ const TTL_THRESHOLD: u32 = 30 * DAY_IN_LEDGERS;
 const TTL_EXTEND_TO: u32 = 60 * DAY_IN_LEDGERS;
 const BPS: i128 = 10_000;
 const SWAP_DEADLINE_S: u64 = 300;
+/// Upper bound on a policy's payee allowlist (keeps `pay` cheap).
+pub const MAX_PAYEES: u32 = 16;
 
 // ------------------------------------------------------------------ externals
 
@@ -107,6 +113,8 @@ pub struct AgentPolicy {
     pub last_payment_ms: u64,
     /// Ledger time (ms) of the last successful swap; 0 = never.
     pub last_swap_ms: u64,
+    /// Addresses `pay` may send to.
+    pub payees: Vec<Address>,
 }
 
 #[contracterror]
@@ -123,6 +131,7 @@ pub enum Error {
     OracleStale = 8,
     SwapFailed = 9,
     InvalidConfig = 10,
+    PayeeNotAllowed = 11,
 }
 
 // ------------------------------------------------------------------ events
@@ -134,6 +143,17 @@ pub struct PolicySet {
     pub agent: Address,
     pub max_spend: i128,
     pub cooldown_ms: u64,
+    pub payees: Vec<Address>,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Withdrawn {
+    #[topic]
+    pub token: Address,
+    #[topic]
+    pub to: Address,
+    pub amount: i128,
 }
 
 #[contractevent]
@@ -255,14 +275,16 @@ impl PolicyGuard {
     // ---------------------------------------------------------- owner
 
     /// Grant (or re-grant) an agent a policy. Starts a fresh session.
+    /// `payees` is the complete list of addresses `pay` may send to.
     pub fn set_policy(
         env: Env,
         agent: Address,
         max_spend: i128,
         cooldown_ms: u64,
+        payees: Vec<Address>,
     ) -> Result<(), Error> {
         owner(&env).require_auth();
-        if max_spend <= 0 {
+        if max_spend <= 0 || payees.len() > MAX_PAYEES {
             return Err(Error::InvalidPolicy);
         }
         let policy = AgentPolicy {
@@ -271,14 +293,32 @@ impl PolicyGuard {
             spent: 0,
             last_payment_ms: 0,
             last_swap_ms: 0,
+            payees: payees.clone(),
         };
         save_policy(&env, &agent, &policy);
         PolicySet {
             agent,
             max_spend,
             cooldown_ms,
+            payees,
         }
         .publish(&env);
+        Ok(())
+    }
+
+    /// Move any token out of the vault (XLM, swap proceeds, stray deposits).
+    pub fn withdraw(env: Env, token: Address, to: Address, amount: i128) -> Result<(), Error> {
+        owner(&env).require_auth();
+        if amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        token::TokenClient::new(&env, &token).transfer(
+            &env.current_contract_address(),
+            &to,
+            &amount,
+        );
+        bump_instance(&env);
+        Withdrawn { token, to, amount }.publish(&env);
         Ok(())
     }
 
@@ -313,6 +353,9 @@ impl PolicyGuard {
             return Err(Error::InvalidAmount);
         }
         let mut policy = load_policy(&env, &agent)?;
+        if !policy.payees.contains(&to) {
+            return Err(Error::PayeeNotAllowed);
+        }
         let now = now_ms(&env)?;
         check_cooldown(policy.last_payment_ms, policy.cooldown_ms, now)?;
         let new_spent = add_spend(&policy, amount)?;
@@ -377,15 +420,16 @@ impl PolicyGuard {
 
         // ---- oracle-implied floor (both tokens use 7 decimals)
         let scale = 10i128.checked_pow(decimals).ok_or(Error::Overflow)?;
-        let expected = amount_in
-            .checked_mul(price.price)
-            .ok_or(Error::Overflow)?
-            / scale;
+        let expected = amount_in.checked_mul(price.price).ok_or(Error::Overflow)? / scale;
         let oracle_floor = expected
             .checked_mul(BPS - cfg.max_slippage_bps as i128)
             .ok_or(Error::Overflow)?
             / BPS;
-        let floor = if min_out > oracle_floor { min_out } else { oracle_floor };
+        let floor = if min_out > oracle_floor {
+            min_out
+        } else {
+            oracle_floor
+        };
 
         // ---- effects before interaction
         policy.spent = new_spent;
@@ -458,7 +502,7 @@ impl PolicyGuard {
     }
 
     pub fn version() -> u32 {
-        2
+        3
     }
 }
 
