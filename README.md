@@ -116,6 +116,7 @@ stellar contract build --package policy-guard
 | `npm run agent` | One autonomous cycle from the CLI (`--attack cooldown\|overspend\|payee\|steal`, `--vault C…`). |
 | `npm run test:contracts` | 18 PolicyGuard unit tests (`cargo test -p policy-guard`). |
 | `npm run build` | Type-checks and builds the app (`tsc -b && vite build`). |
+| `npm run check` | Everything CI would run: contract tests, server/agent typecheck, app lint and build. Run before pushing (the repo has no GitHub Actions). |
 
 ## Control Center
 
