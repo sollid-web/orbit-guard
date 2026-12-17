@@ -5,7 +5,7 @@
  *   GET  /api/config                  public deployment config for the app
  *   GET  /api/audit                   verified proof + live audit log
  *   POST /api/control/:action         agent bench (NDJSON stream):
- *                                     cycle | cooldown | overspend | replay | reset
+ *                                     cycle | cooldown | overspend | payee | steal | replay | reset | withdraw
  *   POST /api/vaults                  deploy a PolicyGuard vault for an owner
  *   POST /api/relay                   fee-sponsoring relayer (smart-account-kit)
  */
@@ -55,7 +55,7 @@ app.use(express.json({ limit: "256kb" }));
 app.use((req: Request, res: Response, next: NextFunction) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Payment-Tx, X-Client-Name, X-Client-Version");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Payment-Tx, X-Payment-Sig, X-Client-Name, X-Client-Version");
   res.setHeader("Access-Control-Expose-Headers", "X-Payment-Required");
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
@@ -125,8 +125,9 @@ function paymentRequired(res: Response, vault: string, error?: string) {
     amount: PRICE.toString(),
     amountDisplay: `${Number(PRICE) / 1e7} XLM`,
     maxPaymentAgeSeconds: MAX_PAYMENT_AGE_S,
+    proofMessage: "orbitguard-x402:<tx hash>",
     instructions:
-      "Invoke pay(agent, payTo, amount) on a PolicyGuard vault on Stellar Testnet, then retry with header X-Payment-Tx: <tx hash>.",
+      "Invoke pay(agent, payTo, amount) on a PolicyGuard vault on Stellar Testnet (payTo must be in the agent's payee list), then retry with headers X-Payment-Tx: <tx hash> and X-Payment-Sig: <base64 ed25519 signature by the agent over proofMessage>.",
   };
   res.setHeader("X-Payment-Required", Buffer.from(JSON.stringify(body)).toString("base64"));
   res.status(402).json(body);
@@ -142,7 +143,7 @@ app.get("/api/premium-signal", async (req: Request, res: Response) => {
   claim(hash);
   let consumed = false;
   try {
-    const payment = await verifyPayment(hash);
+    const payment = await verifyPayment(hash, req.header("X-Payment-Sig")?.trim());
     const data = await premiumSignal(); // before consuming: an oracle outage must not burn a payment
     consumed = true;
     console.log(`[x402] ${payment.amount} stroops from vault ${payment.vault} tx=${hash}`);
@@ -171,6 +172,10 @@ app.post("/api/vaults", limit(5, 3_600_000), async (req: Request, res: Response)
   const owner = String((req.body as { owner?: string } | undefined)?.owner ?? "");
   if (!StrKey.isValidEd25519PublicKey(owner) && !StrKey.isValidContract(owner)) {
     return res.status(400).json({ error: "owner must be a G… account or C… smart account" });
+  }
+  // A vault owned by a server-held key could be controlled through the relayer.
+  if ([relayerKp.publicKey(), ownerKp.publicKey(), AGENT].includes(owner)) {
+    return res.status(400).json({ error: "owner cannot be one of the server's own keys" });
   }
   try {
     const out = await deployVault(owner);

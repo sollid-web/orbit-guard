@@ -24,6 +24,8 @@ export function OwnerDeck({ cfg, chain, vaultId, state, session, setSession, set
 	const [maxSpend, setMaxSpend] = useState("5")
 	const [cooldown, setCooldown] = useState("10000")
 	const [fundAmt, setFundAmt] = useState("10")
+	const [withdrawAmt, setWithdrawAmt] = useState("1")
+	const [withdrawToken, setWithdrawToken] = useState<"xlm" | "usdc">("usdc")
 
 	// Prefill the form from the live policy whenever the vault changes.
 	const policy = state?.policy
@@ -52,7 +54,7 @@ export function OwnerDeck({ cfg, chain, vaultId, state, session, setSession, set
 			const r = await fn()
 			toast({ kind: "ok", title, txHash: txOf?.(r) })
 			refresh()
-			balance.refresh()
+			void balance.refresh()
 			return r
 		} catch (e) {
 			toast({ kind: "error", title: `${title} failed`, detail: explainError(e) })
@@ -66,7 +68,8 @@ export function OwnerDeck({ cfg, chain, vaultId, state, session, setSession, set
 	const invoke = (m: OwnerMethod, args: Record<string, unknown>, title: string) =>
 		act(m, title, () => session!.invoke(vaultId, m, args), (h) => h)
 
-	const policyValid = Number(maxSpend) > 0 && Number.isInteger(Number(cooldown)) && Number(cooldown) >= 0
+	const policyValid = Number(maxSpend) > 0 && /^\d+$/.test(cooldown.trim())
+	const withdrawStroops = Math.round(Number(withdrawAmt) * 1e7)
 
 	return (
 		<section className="panel">
@@ -173,7 +176,8 @@ export function OwnerDeck({ cfg, chain, vaultId, state, session, setSession, set
 										{
 											agent: cfg.agent,
 											max_spend: BigInt(Math.round(Number(maxSpend) * 1e7)),
-											cooldown_ms: BigInt(cooldown),
+											cooldown_ms: BigInt(cooldown.trim()),
+											payees: [cfg.merchant],
 										},
 										"Policy updated on-chain (new session)",
 									)
@@ -202,7 +206,8 @@ export function OwnerDeck({ cfg, chain, vaultId, state, session, setSession, set
 									</button>
 								</div>
 								<p className="muted small">
-									Agent <Addr value={cfg.agent} /> · signing as {session.kind === "passkey" ? "passkey (fee sponsored)" : "wallet"}
+									Agent <Addr value={cfg.agent} /> · may pay only the x402 merchant <Addr value={cfg.merchant} /> · signing as{" "}
+									{session.kind === "passkey" ? "passkey (fee sponsored)" : "wallet"}
 								</p>
 							</form>
 							<div className="fund-row">
@@ -216,6 +221,33 @@ export function OwnerDeck({ cfg, chain, vaultId, state, session, setSession, set
 									onClick={() => act("fund", `Deposited ${fundAmt} XLM into the vault`, () => session.fund(vaultId, Number(fundAmt)), (h) => h)}
 								>
 									{busy === "fund" ? "Signing…" : "Deposit"}
+								</button>
+							</div>
+							<div className="fund-row">
+								<label>
+									<span>Withdraw to your account</span>
+									<input inputMode="decimal" value={withdrawAmt} onChange={(e) => setWithdrawAmt(e.target.value)} />
+								</label>
+								<select aria-label="Token" value={withdrawToken} onChange={(e) => setWithdrawToken(e.target.value as "xlm" | "usdc")}>
+									<option value="usdc">USDC</option>
+									<option value="xlm">XLM</option>
+								</select>
+								<button
+									className="btn"
+									disabled={!!busy || !(withdrawStroops > 0)}
+									onClick={() =>
+										void invoke(
+											"withdraw",
+											{
+												token: withdrawToken === "usdc" ? cfg.quoteToken : cfg.token,
+												to: session.address,
+												amount: BigInt(withdrawStroops),
+											},
+											`Withdrew ${withdrawAmt} ${withdrawToken.toUpperCase()} from the vault`,
+										)
+									}
+								>
+									{busy === "withdraw" ? "Signing…" : "Withdraw"}
 								</button>
 							</div>
 						</>

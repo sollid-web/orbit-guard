@@ -11,6 +11,29 @@ env:
   PKG_CONFIG_PATH: /usr/lib/pkgconfig
 
 jobs:
+  # OrbitGuard's own checks: PolicyGuard unit tests, server/agent typecheck.
+  policy-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-policy-guard-${{ hashFiles('**/Cargo.lock') }}
+      # rust-toolchain.toml selects the toolchain; rustup installs it on first use.
+      - name: PolicyGuard unit tests
+        run: cargo test -p policy-guard
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Typecheck server + agent
+        run: npm run typecheck
+
   build:
     runs-on: ubuntu-latest
     steps:

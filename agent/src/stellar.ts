@@ -52,6 +52,7 @@ export const GUARD_ERRORS: Record<number, string> = {
   8: "OracleStale",
   9: "SwapFailed",
   10: "InvalidConfig",
+  11: "PayeeNotAllowed",
 };
 
 export function guardErrorFromText(text: string): string | undefined {
@@ -236,9 +237,18 @@ export type PaymentInstructions = {
   amountDisplay: string;
 };
 
-export async function requestSignal(vault: string, paymentTx?: string) {
-  const res = await fetch(`${SERVER_URL}/api/premium-signal?vault=${vault}`, {
-    headers: paymentTx ? { "X-Payment-Tx": paymentTx } : {},
-  });
+/**
+ * Message the paying agent signs to redeem a payment. Binding redemption to
+ * the agent's key means a tx hash copied from the public ledger is useless.
+ */
+export const paymentProofMessage = (txHash: string) => `orbitguard-x402:${txHash.toLowerCase()}`;
+
+export async function requestSignal(vault: string, payment?: { txHash: string; signer?: Keypair }) {
+  const headers: Record<string, string> = {};
+  if (payment) headers["X-Payment-Tx"] = payment.txHash;
+  if (payment?.signer) {
+    headers["X-Payment-Sig"] = Buffer.from(payment.signer.sign(Buffer.from(paymentProofMessage(payment.txHash)))).toString("base64");
+  }
+  const res = await fetch(`${SERVER_URL}/api/premium-signal?vault=${encodeURIComponent(vault)}`, { headers });
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }

@@ -21,7 +21,7 @@ RPC; `PUBLIC_SERVER_URL` overrides the default `http://localhost:4021`.
   `explainError` for PolicyGuard error codes.
 - `src/lib/owner.ts` — owner sessions (lazy-loaded): Stellar Wallets Kit wallet
   (signs itself) or `smart-account-kit` passkey (fees via server relayer
-  `/api/relay`). `OwnerSession.invoke` signs `set_policy`/`revoke`, `fund`
+  `/api/relay`). `OwnerSession.invoke` signs `set_policy` (payees = [merchant]) / `revoke` / `withdraw` (PolicyGuard v3 spec), `fund`
   deposits XLM, plus `friendbot` and `deployVault` (`POST /api/vaults`).
 - `src/lib/bench.ts` — `POST /api/control/:action` NDJSON stream reader and
   `GET /api/audit`.

@@ -6,6 +6,8 @@ const ACTIONS: { id: BenchAction; title: string; sub: string; tone: "primary" | 
 	{ id: "cycle", title: "Execute autonomous cycle", sub: "402 → PolicyGuard.pay → verify → Reflector → oracle-guarded Soroswap swap", tone: "primary" },
 	{ id: "cooldown", title: "Test cooldown guardrail", sub: "Burst of 2 signed payments → #2 dies on-chain: CooldownActive", tone: "attack" },
 	{ id: "overspend", title: "Test overspend guardrail", sub: "6 XLM drain, forced past preflight → on-chain: ExceedsSpendLimit", tone: "attack" },
+	{ id: "payee", title: "Test payee allowlist", sub: "Pay an address outside the policy, forced past preflight → on-chain: PayeeNotAllowed", tone: "attack" },
+	{ id: "steal", title: "Test stolen payment hash", sub: "Third party presents a fresh tx hash without the agent's signature → 402", tone: "attack" },
 	{ id: "replay", title: "Test replay protection", sub: "Re-present a spent X-Payment-Tx → server answers 409 Conflict", tone: "attack" },
 ]
 

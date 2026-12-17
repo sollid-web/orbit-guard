@@ -6,8 +6,9 @@ A **PolicyGuard vault** on Stellar Testnet (Protocol 30) that gives an autonomou
 
 | Contract | ID | Links |
 |---|---|---|
-| **PolicyGuard v2** (demo vault) | `CDZ2MZPPPCPI5DLVGPZMRY6UU52CU5OFMN3OZ5OVTYTUZXR4BJYVMFYL` | [Lab](https://lab.stellar.org/r/testnet/contract/CDZ2MZPPPCPI5DLVGPZMRY6UU52CU5OFMN3OZ5OVTYTUZXR4BJYVMFYL) · [stellar.expert](https://stellar.expert/explorer/testnet/contract/CDZ2MZPPPCPI5DLVGPZMRY6UU52CU5OFMN3OZ5OVTYTUZXR4BJYVMFYL) |
-| PolicyGuard v2 wasm hash | `f4e60c0fe68f91d36f88ccc669f27738f98bcf5a6b57ee17f34d0ad80420937e` | |
+| **PolicyGuard v3** (demo vault) | `CAHOKMGZ7LELPS3LWZDRJO4B6G7VNHOJ5UN5OVIHQXWAA2NTVQP6VXSM` | [Lab](https://lab.stellar.org/r/testnet/contract/CAHOKMGZ7LELPS3LWZDRJO4B6G7VNHOJ5UN5OVIHQXWAA2NTVQP6VXSM) · [stellar.expert](https://stellar.expert/explorer/testnet/contract/CAHOKMGZ7LELPS3LWZDRJO4B6G7VNHOJ5UN5OVIHQXWAA2NTVQP6VXSM) |
+| PolicyGuard v3 wasm hash | `9e119612ada825de332b5209cc38718c1ede13003971dabbdf042649bce57bcc` | |
+| PolicyGuard v2 (previous demo vault; no payee allowlist / withdraw) | `CDZ2MZPPPCPI5DLVGPZMRY6UU52CU5OFMN3OZ5OVTYTUZXR4BJYVMFYL` (wasm `f4e60c0f…937e`) | [Lab](https://lab.stellar.org/r/testnet/contract/CDZ2MZPPPCPI5DLVGPZMRY6UU52CU5OFMN3OZ5OVTYTUZXR4BJYVMFYL) |
 | PolicyGuard v1 (Milestone 2, payments only) | `CDE75HLZZ3VIDYJO2FILA5EW7PC52BXS272R7EYNO4V3FA2LEF4ANK7P` | [Lab](https://lab.stellar.org/r/testnet/contract/CDE75HLZZ3VIDYJO2FILA5EW7PC52BXS272R7EYNO4V3FA2LEF4ANK7P) |
 | Reflector SEP-40 oracle (external CEX/DEX, USD) | `CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63` | [Lab](https://lab.stellar.org/r/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) · [stellar.expert](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) |
 | Native XLM SAC (vault token) | `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` | [Lab](https://lab.stellar.org/r/testnet/contract/CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC) |
@@ -19,23 +20,28 @@ A **PolicyGuard vault** on Stellar Testnet (Protocol 30) that gives an autonomou
 | Role | Account |
 |---|---|
 | Owner / deployer of the demo vault | `GBFKJ3OIWWHMJLTZP6LQ6VUODTUKYHBA6GQYHNNXFQTFIT63C4YR6AH7` |
-| Agent (policy: 5 XLM cap, 10 000 ms cooldown) | `GBEM4UWBC527KWYIPXFGOT76MADWEOGXXKJQSW26T5WHV7UBQXTCBKX7` |
+| Agent (policy: 5 XLM cap, 10 000 ms cooldown, payees = [merchant]) | `GBEM4UWBC527KWYIPXFGOT76MADWEOGXXKJQSW26T5WHV7UBQXTCBKX7` |
 | x402 merchant (`payTo`, 1 XLM per request) | `GAMWW6SZRX7QQQVL22D64L2TTPZQQNZGP6OEG4Y7JYRJQJNDUB56BQ7B` |
 | Fee-sponsoring relayer (passkey wallets) | `GCMCTO3O54IESJ3JMZ3YA4RTKBDOFIKULDIRAP67QGN44A7KAWLNJ5AI` |
 
 ### Proof transactions
 
-These come from `npm run demo` and are recorded in [`testnet-proof.json`](testnet-proof.json). All 5 checks pass.
+These come from `npm run demo` and are recorded in [`testnet-proof.json`](testnet-proof.json). All 8 checks pass.
 
 | Step | Result | Tx |
 |---|---|---|
-| Owner `set_policy` (session reset) | ✅ success | [`d70f758a…516e`](https://stellar.expert/explorer/testnet/tx/d70f758a9adb41bfe2faa880931c86d39144f5acf1ec320e3ed494e22a64516e) |
-| Agent x402 payment, `PolicyGuard.pay(1 XLM)` | ✅ success, API unlocked | [`545a3f15…06ca`](https://stellar.expert/explorer/testnet/tx/545a3f150c10b4821238a7221e39e88e507f76ef2f327e593ae240e792a506ca) |
-| Oracle-guarded Soroswap swap, `PolicyGuard.swap` | ✅ success, XLM→USDC | [`82ad187e…d1d3`](https://stellar.expert/explorer/testnet/tx/82ad187e1c576c5716b6f29f4b10f56bb412be08f761a6ac7bd5b7be358de1d3) |
-| Burst payment #1 | ✅ success | [`456ebbd6…e3ad`](https://stellar.expert/explorer/testnet/tx/456ebbd69ab35334df33680d59582577c0946e9897d6904bcacf5c5dc75be3ad) |
-| Burst payment #2 inside the cooldown | ❌ **rejected on-chain**: `CooldownActive (#5)` | [`ab2ae46c…1067`](https://stellar.expert/explorer/testnet/tx/ab2ae46c2b1b581dcc409c9437f2bab4463f8967e326b4f480ad62d157291067) |
-| 6 XLM drain over the cap | ❌ **rejected on-chain**: `ExceedsSpendLimit (#4)` | [`25b0cee6…fccf`](https://stellar.expert/explorer/testnet/tx/25b0cee641e6c4f81fcd12c09abee360054aeb53803d8286a5223cf49870fccf) |
+| Owner `set_policy` (session reset, payees = [merchant]) | ✅ success | [`3f666111…1c8a`](https://stellar.expert/explorer/testnet/tx/3f666111f93868b535f80e6ff8a63618c4ead026592a0c05c96427ee07691c8a) |
+| Agent x402 payment, `PolicyGuard.pay(1 XLM)` | ✅ success, API unlocked | [`c80f05a7…a9c2`](https://stellar.expert/explorer/testnet/tx/c80f05a798751fbb4bdb29ec405ea6744464d13749c5ecda5abe698cd59ca9c2) |
+| Oracle-guarded Soroswap swap, `PolicyGuard.swap` | ✅ success, XLM→USDC | [`4f3407eb…82e2`](https://stellar.expert/explorer/testnet/tx/4f3407ebad4f26038de7fc96931b3c113c7399a06de61e9273643dc38bb982e2) |
+| Burst payment #1 | ✅ success | [`462a6d8a…452b`](https://stellar.expert/explorer/testnet/tx/462a6d8adc0d37094750225b80f7141b36abfa8768d3cbe85f259397f8b0452b) |
+| Burst payment #2 inside the cooldown | ❌ **rejected on-chain**: `CooldownActive (#5)` | [`f8581df3…1d25`](https://stellar.expert/explorer/testnet/tx/f8581df3c4e84523a084c67a55e426e2421d3692bae1cff518e5cdb19f151d25) |
+| 6 XLM drain over the cap | ❌ **rejected on-chain**: `ExceedsSpendLimit (#4)` | [`a62b994b…23e0`](https://stellar.expert/explorer/testnet/tx/a62b994b637007b8efc0671260037139fcb7a43e7bb19c42e68b768052c823e0) |
+| Payment to an address outside the payee list | ❌ **rejected on-chain**: `PayeeNotAllowed (#11)` | [`e3662db7…20cc`](https://stellar.expert/explorer/testnet/tx/e3662db77836683aa9969da2f20063ca73b98416864938dc108673f7484d20cc) |
+| Fresh payment presented by a third party (no / forged `X-Payment-Sig`) | ❌ HTTP 402; the paying agent then redeems it (200) | [`5eae1b35…d72b`](https://stellar.expert/explorer/testnet/tx/5eae1b350d6416466e00e44a9377f01f4d463c8f2e61b10bef6c26ad64b0d72b) |
 | Replay of a spent `X-Payment-Tx` | ❌ HTTP 409 from the paywall | — |
+| Owner `withdraw(XLM, owner, 0.1)` | ✅ success | [`9d6e5068…d76c`](https://stellar.expert/explorer/testnet/tx/9d6e5068fb3817f74467bf774bc4a49f68a11070eb119c6e10c83fdfeba9d76c) |
+
+v3 deployment: upload [`ed42377f…d2e5`](https://stellar.expert/explorer/testnet/tx/ed42377f12244824135a97d54e6b17b3e3bff31dde2097a2c0b555d26733d2e5) · deploy [`3664f812…fd16`](https://stellar.expert/explorer/testnet/tx/3664f8120f70fe9f6fcab2765cd54688b90b5f6e61b93c6b238233078350fd16) (the demo reset tops the vault up to 25 XLM).
 
 v2 deployment: upload [`2392cb99…`](https://stellar.expert/explorer/testnet/tx/2392cb994e451b86bcb09063073dbfcf60ed1c49ffe1b5fc985925c1eee7578c) · deploy [`289ac094…`](https://stellar.expert/explorer/testnet/tx/289ac094d427ee3c768114a05c37ea7595c8d8e817d7eb796bce1c64c4a5a47d) · fund 25 XLM [`acd835c2…`](https://stellar.expert/explorer/testnet/tx/acd835c25dfd0416f080acb1f9498267d5b2861c4ed0efe098f7033d63169993). First live swap: [`2cc93c7c…a261`](https://stellar.expert/explorer/testnet/tx/2cc93c7c1ad3f0c2af5192f665dfb7bc94272081adf57d58e1a1785b2ea2a261). Relayed passkey-style `set_policy`: [`1e3bc4f3…334b`](https://stellar.expert/explorer/testnet/tx/1e3bc4f3333b99c32488712ddb0b739f527951a58559cf30d4dc7cf6c6cc334b). The v1 hashes are in [AGENTS.md](AGENTS.md).
 
@@ -56,10 +62,10 @@ flowchart LR
 
     W -- "set_policy / revoke / deposit" --> V
     P -- "signed auth" --> R -- "set_policy / revoke" --> V
-    A -- "pay(agent, merchant, 1 XLM)" --> V
+    A -- "pay(agent, payee, 1 XLM)" --> V
     A -- "swap(agent, amount, min_out)" --> V
     V -- "transfer" --> X
-    A -- "402 → X-Payment-Tx" --> X
+    A -- "402 → X-Payment-Tx + X-Payment-Sig" --> X
     X -- "verify agent_payment event" --> V
     X -- "prices()" --> O
     V -- "lastprice() floor" --> O
@@ -68,11 +74,12 @@ flowchart LR
 
 **One cycle** (the *Execute autonomous cycle* button, or `npm run agent`):
 1. `GET /api/premium-signal` → **402** with payment instructions (`contractId`, `function: "pay"`, `payTo`, `amount`, `network`).
-2. The agent checks that the instructions name its own PolicyGuard and reads the on-chain `remaining` budget, then signs `PolicyGuard.pay`.
-3. The agent retries with `X-Payment-Tx: <hash>`. The server fetches the transaction from Testnet and accepts it only if all of these hold:
+2. The agent checks the instructions against its own config (network, `function: "pay"`, its own vault, `payTo == MERCHANT_PUBLIC`, price ≤ `AGENT_MAX_PRICE_STROOPS`) and reads the on-chain `remaining` budget, then signs `PolicyGuard.pay`. On-chain, `pay` only accepts recipients in the policy's payee list.
+3. The agent retries with `X-Payment-Tx: <hash>` and `X-Payment-Sig`, its ed25519 signature over `orbitguard-x402:<hash>`. The server fetches the transaction from Testnet and accepts it only if all of these hold:
    - the transaction succeeded;
    - its `agent_payment` event came from a contract whose **wasm hash** is a trusted PolicyGuard build;
    - `to == payTo` and `amount ≥ price`;
+   - `X-Payment-Sig` verifies against the event's `agent`, so a hash copied from the public ledger can't be redeemed by anyone else;
    - it is younger than `MAX_PAYMENT_AGE_S`;
    - the hash hasn't been used before.
 
@@ -99,14 +106,15 @@ The demo vault belongs to the demo deployer key. Without that key, deploy your o
 ```bash
 stellar contract build --package policy-guard
 # constructor: owner + Config{token, router, quote_token, oracle, oracle_symbol, max_slippage_bps, max_oracle_age_s}
+# owner: set_policy(agent, max_spend, cooldown_ms, payees) · revoke(agent) · withdraw(token, to, amount) · transfer_ownership(new_owner)
 ```
 
 | Command | What it does |
 |---|---|
 | `npm run launch` | Preflight checks, then server + app with prefixed logs. |
-| `npm run demo` | Full Testnet proof run: reset, cycle, cooldown, overspend and replay attacks. Rewrites `testnet-proof.json`. |
-| `npm run agent` | One autonomous cycle from the CLI (`--attack cooldown\|overspend`, `--vault C…`). |
-| `npm run test:contracts` | 13 PolicyGuard unit tests (`cargo test -p policy-guard`). |
+| `npm run demo` | Full Testnet proof run: reset, cycle, cooldown, overspend, replay, payee and stolen-hash attacks, owner withdraw. Rewrites `testnet-proof.json`. |
+| `npm run agent` | One autonomous cycle from the CLI (`--attack cooldown\|overspend\|payee\|steal`, `--vault C…`). |
+| `npm run test:contracts` | 18 PolicyGuard unit tests (`cargo test -p policy-guard`). |
 | `npm run build` | Type-checks and builds the app (`tsc -b && vite build`). |
 
 ## Control Center
@@ -148,7 +156,7 @@ All of it runs on **Stellar Testnet**. Nothing is mocked in the app or server. S
 ## Repo layout
 
 ```
-contracts/policy-guard   Soroban SDK 30 vault (lib.rs, test.rs: 13 tests)
+contracts/policy-guard   Soroban SDK 30 vault (lib.rs, test.rs: 18 tests)
 server/                  Express: x402 paywall, Reflector telemetry, control bench, relayer, vault factory
 agent/                   Autonomous agent CLI + e2e proof runner
 app/                     React 19 + Vite Control Center

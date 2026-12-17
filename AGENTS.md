@@ -12,12 +12,20 @@
 | Price oracle | Reflector SEP-40 (testnet, external CEX/DEX, USD base) `CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63` |
 
 Deploy txs: upload `b71cec981c4e57f5c1da88ee09072ae26c5666bdfae6cfd1dc0a36981115f561`, deploy `fab0d39977a06bdda523e7c8e753c6655c00a16c154ffff6ad347af297ba0133`, fund vault `d78f56369b7f3d68313b2b7c764f0d0d1c40fa43972ba599dbbddbe9a46d0f98`, set_policy `72823108cbffd8f56d817c0cfa495c36db1d501dc25059a6c05f14846b733d7e`.
-End-to-end proof hashes (valid payment, on-chain cooldown + over-limit rejections) are written by `npm run demo` to `testnet-proof.json`.
+End-to-end proof hashes are written by `npm run demo` to `testnet-proof.json` (8 checks, see README).
 
-### v2 (Milestone 3, current — verified 2026-12-16)
+### v3 (current — verified 2026-12-17)
 | Item | Value |
 |---|---|
-| **PolicyGuard v2 demo vault** | `CDZ2MZPPPCPI5DLVGPZMRY6UU52CU5OFMN3OZ5OVTYTUZXR4BJYVMFYL` (wasm `f4e60c0fe68f91d36f88ccc669f27738f98bcf5a6b57ee17f34d0ad80420937e`, `version()` = 2) |
+| **PolicyGuard v3 demo vault** | `CAHOKMGZ7LELPS3LWZDRJO4B6G7VNHOJ5UN5OVIHQXWAA2NTVQP6VXSM` (wasm `9e119612ada825de332b5209cc38718c1ede13003971dabbdf042649bce57bcc`, `version()` = 3) |
+| Deploy txs | upload `ed42377f12244824135a97d54e6b17b3e3bff31dde2097a2c0b555d26733d2e5`, deploy `3664f8120f70fe9f6fcab2765cd54688b90b5f6e61b93c6b238233078350fd16` |
+
+v3 (security audit, 2026-12-17) adds: `set_policy(agent, max_spend, cooldown_ms, payees: Vec<Address>)` — `pay` only to listed payees (`PayeeNotAllowed=11`, max `MAX_PAYEES` = 16, empty = swap-only); owner `withdraw(token, to, amount)` (recovers XLM and swap proceeds). Off-chain: the paywall requires `X-Payment-Sig` (agent's ed25519 signature over `orbitguard-x402:<tx hash>`), the agent validates 402 instructions against its own `MERCHANT_PUBLIC` / `AGENT_MAX_PRICE_STROOPS`, and the relayer only accepts caller-signed address-credential auth entries (never source-account auth, never the relayer itself). 18 unit tests. The app's owner deck uses the v3 spec, so owner actions on v2 vaults need v2 bindings; `/api/control` accepts v3 vaults only.
+
+### v2 (Milestone 3 — verified 2026-12-16)
+| Item | Value |
+|---|---|
+| PolicyGuard v2 demo vault (previous) | `CDZ2MZPPPCPI5DLVGPZMRY6UU52CU5OFMN3OZ5OVTYTUZXR4BJYVMFYL` (wasm `f4e60c0fe68f91d36f88ccc669f27738f98bcf5a6b57ee17f34d0ad80420937e`, `version()` = 2) |
 | Soroswap router / USDC / XLM-USDC pair | `CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD` / `CB3TLW74NBIOT3BUWOZ3TUM6RFDF6A4GVIRUQRQZABG5KPOUL4JJOV2F` / `CDVAIOYHCD4RUSLQNVFI7RIZBFT2JZMJWM4RTOLQZQXL4QAVXU5RFKDB` |
 | Passkey smart account wasm / WebAuthn verifier | `c514d35ea67eaea9bfc1fb3327854c0c06111bc1ddebd4fe217c504c1004b9e1` / `CC7EKIHQP3TN4CARQDND6CEOY2UXLWWC2X5GHTD5NLAT7BG5GPZIOM3F` |
 | Relayer (fee payer, allowlisted) | `GCMCTO3O54IESJ3JMZ3YA4RTKBDOFIKULDIRAP67QGN44A7KAWLNJ5AI` (`RELAYER_SECRET`) |
@@ -39,19 +47,19 @@ Built and tested against **Protocol 30** on Stellar Testnet (RPC `getVersionInfo
 - **JavaScript/TypeScript SDK:** `@stellar/stellar-sdk@17.4.0` (exact pin). Note: v17 XDR objects are plain discriminated unions with properties (`ev.body.v0.topics`, `v.type === "scvError"`, `contractId?.value`), **not** the older method accessors (`ev.body().v0()`).
 - **Runtime:** Node.js `22.12`+ (verified on 22.23), TypeScript run via `tsx`.
 - **Workspace Structure:** Scaffold Stellar workspaces (`contracts/`, `app/`, `app-lib/`) plus npm workspaces `server/` and `agent/`.
-- **Smart Accounts & Wallets (Milestone 3):** `@stellar/smart-account-kit` (passkeys, multi-signer, spending-limit policies) + `Stellar Wallets Kit` (Varial/Freighter).
+- **Smart Accounts & Wallets (Milestone 3):** `smart-account-kit` 0.11.1 (passkeys, multi-signer, spending-limit policies) + `Stellar Wallets Kit` (Varial/Freighter).
 - **Agent Payments:** x402-style HTTP 402 flow settled through `PolicyGuard.pay` on Testnet (see §3). This is *not* the facilitator-based x402 spec (`X-PAYMENT` header / signed auth entries); the payer is the PolicyGuard vault, so the server verifies the settled transaction instead.
 - **Oracle:** Reflector SEP-40 on Testnet, read via free RPC simulation (`lastprice`, `price`, `decimals`, `resolution`). Freshness enforced: reject prices older than `2 × resolution` (600 s). Pyth Hermes (`/v2/updates/price/latest`) now returns `401` without an API key, and RedStone's public API served an expired TLS certificate (both checked 2026-12-16).
 
 ## 3. Architecture & Deliverables
-- `/contracts/policy-guard` ✅ — vault holding the token; owner calls `set_policy(agent, max_spend, cooldown_ms)` (resets the session) / `revoke(agent)`; agent calls `pay(agent, to, amount)` (agent `require_auth`). Rejections: `AgentNotAuthorized=1`, `InvalidAmount=2`, `InvalidPolicy=3`, `ExceedsSpendLimit=4`, `CooldownActive=5`, `Overflow=6`. Emits `agent_payment` event (topics: name, agent, to; data: `amount`, `spent`, `timestamp_ms`).
+- `/contracts/policy-guard` ✅ — vault holding the token; owner calls `set_policy(agent, max_spend, cooldown_ms, payees)` (resets the session) / `revoke(agent)` / `withdraw(token, to, amount)` / `transfer_ownership`; agent calls `pay(agent, to, amount)` and `swap(agent, amount_in, min_out)` (agent `require_auth`). Rejections: `AgentNotAuthorized=1`, `InvalidAmount=2`, `InvalidPolicy=3`, `ExceedsSpendLimit=4`, `CooldownActive=5`, `Overflow=6`, `OracleUnavailable=7`, `OracleStale=8`, `SwapFailed=9`, `InvalidConfig=10`, `PayeeNotAllowed=11`. Emits `agent_payment` event (topics: name, agent, to; data: `amount`, `spent`, `timestamp_ms`).
   - **Time:** Protocol 30 has no millisecond host clock (only `get_ledger_timestamp`, seconds). PolicyGuard uses `env.ledger().timestamp() * 1000` for cooldowns, so policies are in ms but effective resolution is the ledger close time (whole seconds, ~5 s/ledger).
-  - 7 unit tests (`cargo test -p policy-guard`).
+  - 18 unit tests (`cargo test -p policy-guard`; also run in CI).
 - `/server` ✅ — Express, `GET /api/premium-signal`:
   - No header → `402` JSON `{ contractId, function: "pay", payTo, asset, amount, network: "testnet", … }`.
-  - `X-Payment-Tx: <hash>` → `getTransaction` on Testnet; requires `SUCCESS`, tx ≤ `MAX_PAYMENT_AGE_S` old, a PolicyGuard `agent_payment` event (matched by emitting contract id) with `to == payTo` and `amount ≥ price`; hash not previously used (replay store `server/.data/used-payments.json`, `409` on replay). Then returns a fresh Reflector XLM/USD signal.
-- `/agent` ✅ — `npm run agent` (402 → check instructions match our PolicyGuard → read on-chain `remaining` → simulate + sign + submit `pay` → retry with `X-Payment-Tx` → print hash + signal). `npm run agent -- --amount 6` demonstrates an over-limit attempt (rejected in simulation by PolicyGuard).
-- `npm run demo` ✅ — `agent/src/e2e.ts`: starts the server if needed, resets the session (owner), proves a valid payment unlocks the API, pre-signs a burst so the cooldown and over-limit violations land **on-chain** as failed txs (`CooldownActive`, `ExceedsSpendLimit`), checks replay is refused, and writes `testnet-proof.json`.
+  - `X-Payment-Tx: <hash>` + `X-Payment-Sig: <base64 ed25519 sig over "orbitguard-x402:<hash>">` → `getTransaction` on Testnet; requires `SUCCESS`, tx ≤ `MAX_PAYMENT_AGE_S` old, a PolicyGuard `agent_payment` event (emitting contract's wasm hash in `POLICY_GUARD_ACCEPTED_WASM_HASHES`) with `to == payTo`, `amount ≥ price`, and a signature by the event's `agent` (`402` otherwise); hash not previously used (replay store `server/.data/used-payments.json`, `409` on replay). Then returns a fresh Reflector XLM/USD signal.
+- `/agent` ✅ — `npm run agent` (402 → check instructions against its own config: vault, `payTo == MERCHANT_PUBLIC`, price ≤ `AGENT_MAX_PRICE_STROOPS` → read on-chain policy → simulate + sign + submit `pay` → retry with `X-Payment-Tx` + `X-Payment-Sig` → print hash + signal). `npm run agent -- --attack cooldown|overspend|payee|steal` demonstrates each guardrail.
+- `npm run demo` ✅ — `agent/src/e2e.ts`: starts the server if needed, resets the session (owner), proves a valid payment unlocks the API, pre-signs a burst so the cooldown and over-limit violations land **on-chain** as failed txs (`CooldownActive`, `ExceedsSpendLimit`), checks replay is refused, forces a payment to an unlisted payee on-chain (`PayeeNotAllowed`), shows a stolen hash is refused without the agent's signature, has the owner `withdraw`, and writes `testnet-proof.json`.
 - `/app` ✅ — React 19 + Vite Control Center (see `app/CLAUDE.md`) featuring:
   1. Passkey / Wallet connection + Testnet balance & Friendbot funder
   2. Policy configurator (Max Spend + Millisecond Cooldown)

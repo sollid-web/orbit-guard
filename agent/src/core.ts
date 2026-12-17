@@ -45,6 +45,7 @@ type Policy = {
   spent: bigint;
   last_payment_ms: bigint;
   last_swap_ms: bigint;
+  payees: string[];
 };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -103,12 +104,33 @@ async function awaitCooldown(vault: string, which: "pay" | "swap", emit: Emit) {
   return p;
 }
 
+/**
+ * The agent's own expectations, read from its environment — never from the
+ * server. A compromised or spoofed paywall must not be able to redirect the
+ * vault's budget to another address or raise the price.
+ */
+const EXPECTED_MERCHANT = env("MERCHANT_PUBLIC");
+const MAX_PRICE = BigInt(process.env.AGENT_MAX_PRICE_STROOPS ?? env("PRICE_STROOPS"));
+
+/** Reject 402 instructions that don't match what this agent agreed to pay. */
+export function checkInstructions(req: PaymentInstructions, vault: string): bigint {
+  if (req.network !== "testnet") throw new Error(`402 names network ${req.network}, expected testnet`);
+  if (req.function !== "pay") throw new Error(`402 asks for ${req.function}, expected pay`);
+  if (req.contractId !== vault) throw new Error(`402 names vault ${req.contractId}, expected ${vault}`);
+  if (req.payTo !== EXPECTED_MERCHANT) throw new Error(`402 payTo ${req.payTo} is not the expected merchant ${EXPECTED_MERCHANT}`);
+  if (typeof req.amount !== "string" || !/^[1-9]\d*$/.test(req.amount)) throw new Error(`402 amount ${String(req.amount)} is not a positive integer`);
+  const amount = BigInt(req.amount);
+  if (amount > MAX_PRICE) throw new Error(`402 price ${xlm(amount)} XLM exceeds the agent's ceiling ${xlm(MAX_PRICE)} XLM`);
+  return amount;
+}
+
 async function challenge(vault: string, emit: Emit) {
   return step(emit, "402", "GET /api/premium-signal → 402 Payment Required", async () => {
     const r = await requestSignal(vault);
     if (r.status !== 402) throw new Error(`expected 402, got ${r.status}`);
     const req = r.body as unknown as PaymentInstructions;
-    return { req, detail: `${req.amountDisplay} to ${req.payTo.slice(0, 6)}… via PolicyGuard.pay` };
+    const price = checkInstructions(req, vault);
+    return { req, price, detail: `${req.amountDisplay} to ${req.payTo.slice(0, 6)}… via PolicyGuard.pay (instructions verified)` };
   });
 }
 
@@ -120,8 +142,7 @@ async function challenge(vault: string, emit: Emit) {
  */
 export async function runCycle(vault: string, emit: Emit): Promise<Outcome> {
   const tx: Record<string, string> = {};
-  const { req } = await challenge(vault, emit);
-  const price = BigInt(req.amount);
+  const { req, price } = await challenge(vault, emit);
 
   const policy = await awaitCooldown(vault, "pay", emit);
   const remaining = policy.max_spend - policy.spent;
@@ -140,7 +161,7 @@ export async function runCycle(vault: string, emit: Emit): Promise<Outcome> {
   tx.payment = paid.hash;
 
   const unlocked = await step(emit, "unlock", "Retry with X-Payment-Tx → server verifies on-chain", async () => {
-    const r = await requestSignal(vault, paid.hash);
+    const r = await requestSignal(vault, { txHash: paid.hash, signer: agentKp });
     if (r.status !== 200) throw new Error(`server answered ${r.status}: ${JSON.stringify(r.body)}`);
     const d = r.body.data as Signal;
     return { signal: d, txHash: paid.hash, data: d, detail: `XLM/USD $${d.price.toFixed(5)} · ${d.signal} · oracle age ${d.ageSeconds}s` };
@@ -197,8 +218,7 @@ export type Signal = {
 /** Two payments back to back: the second must die on-chain with CooldownActive. */
 export async function cooldownAttack(vault: string, emit: Emit): Promise<Outcome> {
   const tx: Record<string, string> = {};
-  const { req } = await challenge(vault, emit);
-  const price = BigInt(req.amount);
+  const { req, price } = await challenge(vault, emit);
   const policy = await awaitCooldown(vault, "pay", emit);
   if (policy.max_spend - policy.spent < price) {
     emit({ id: "budget", label: "Check on-chain budget", status: "blocked", detail: "budget exhausted — reset the session first" });
@@ -230,7 +250,7 @@ export async function cooldownAttack(vault: string, emit: Emit): Promise<Outcome
   tx.cooldownViolation = second.hash;
   // Don't waste the legitimate payment: redeem it.
   await step(emit, "redeem", "Redeem payment #1 for the premium signal", async () => {
-    const r = await requestSignal(vault, first.hash);
+    const r = await requestSignal(vault, { txHash: first.hash, signer: agentKp });
     return { detail: `HTTP ${r.status}` };
   });
   return { ok: second.status === "blocked", summary: "Cooldown guardrail enforced on-chain", txHashes: tx };
@@ -279,7 +299,7 @@ export async function overspendAttack(vault: string, emit: Emit): Promise<Outcom
 /** Re-present an already-redeemed payment hash: the server must answer 409. */
 export async function replayAttack(vault: string, spentHash: string, emit: Emit): Promise<Outcome> {
   const r = await step(emit, "replay", `Re-use spent X-Payment-Tx ${spentHash.slice(0, 10)}…`, async () => {
-    const res = await requestSignal(vault, spentHash);
+    const res = await requestSignal(vault, { txHash: spentHash, signer: agentKp });
     return {
       code: res.status,
       txHash: spentHash,
@@ -288,4 +308,80 @@ export async function replayAttack(vault: string, spentHash: string, emit: Emit)
     };
   });
   return { ok: r.code === 409, summary: "Replay rejected by the paywall", txHashes: {} };
+}
+
+/** Pay an address outside the policy's payee list: refused in preflight, then on-chain (PayeeNotAllowed). */
+export async function payeeAttack(vault: string, emit: Emit): Promise<Outcome> {
+  const tx: Record<string, string> = {};
+  const { req } = await challenge(vault, emit);
+  const policy = await awaitCooldown(vault, "pay", emit);
+  const attacker = Keypair.random().publicKey();
+  const amount = STROOPS;
+
+  await step(emit, "preflight", `Agent tries to pay ${xlm(amount)} XLM to an unlisted address ${attacker.slice(0, 6)}… (preflight)`, async () => {
+    try {
+      const seq = await Sequencer.load(AGENT);
+      await prepareCall(agentKp, seq, vault, "pay", payArgs(AGENT, attacker, amount));
+    } catch (e) {
+      if (e instanceof SimulationRejected) return { status: "blocked" as const, detail: `simulation refused by contract: ${e.reason}` };
+      throw e;
+    }
+    throw new Error("preflight unexpectedly allowed a payment to an unlisted payee");
+  });
+
+  if (policy.max_spend - policy.spent < 1n) {
+    emit({ id: "force", label: "Force-submit signed payment", status: "info", detail: "budget is 0 — probe impossible; reset the session to see the on-chain failure." });
+    return { ok: true, summary: "Unlisted payee refused (preflight)", txHashes: tx };
+  }
+  const forced = await step(emit, "force", "Bypass preflight: force-submit the payment to Testnet", async () => {
+    const seq = await Sequencer.load(AGENT);
+    const t = await forceCall(agentKp, seq, vault, "pay", payArgs(AGENT, attacker, amount), payArgs(AGENT, req.payTo, 1n));
+    const r = await submit(t);
+    if (r.status === "SUCCESS") throw new Error("payment to an unlisted payee was accepted on-chain!");
+    return {
+      hash: r.hash,
+      txHash: r.hash,
+      status: r.error?.startsWith("PayeeNotAllowed") ? ("blocked" as const) : ("fail" as const),
+      detail: `rejected ON-CHAIN by PolicyGuard: ${r.error} · ledger ${r.ledger} · vault untouched`,
+    };
+  });
+  tx.payeeViolation = forced.hash;
+  return { ok: forced.status === "blocked", summary: "Payee allowlist enforced on-chain", txHashes: tx };
+}
+
+/**
+ * A third party copies a fresh payment hash off the ledger and tries to
+ * redeem it first: without the paying agent's signature the paywall refuses.
+ */
+export async function stealAttack(vault: string, emit: Emit): Promise<Outcome> {
+  const tx: Record<string, string> = {};
+  const { req, price } = await challenge(vault, emit);
+  const policy = await awaitCooldown(vault, "pay", emit);
+  if (policy.max_spend - policy.spent < price) {
+    emit({ id: "budget", label: "Check on-chain budget", status: "blocked", detail: "budget exhausted — reset the session first" });
+    return { ok: false, summary: "Session budget exhausted", txHashes: tx };
+  }
+  const seq = await Sequencer.load(AGENT);
+  const paid = await step(emit, "pay", `PolicyGuard.pay(${xlm(price)} XLM) on Testnet`, async () => {
+    const r = await submit(await prepareCall(agentKp, seq, vault, "pay", payArgs(AGENT, req.payTo, price)));
+    if (r.status !== "SUCCESS") throw new Error(`on-chain: ${r.error}`);
+    return { hash: r.hash, txHash: r.hash, detail: `ledger ${r.ledger} · hash is now public on the ledger` };
+  });
+  tx.payment = paid.hash;
+
+  const unsigned = await step(emit, "steal-nosig", "Thief presents the hash without a signature", async () => {
+    const r = await requestSignal(vault, { txHash: paid.hash });
+    return { code: r.status, status: r.status === 402 ? ("blocked" as const) : ("fail" as const), detail: `HTTP ${r.status} — ${String(r.body.error ?? "")}` };
+  });
+  const forged = await step(emit, "steal-forged", "Thief signs the hash with its own key", async () => {
+    const r = await requestSignal(vault, { txHash: paid.hash, signer: Keypair.random() });
+    return { code: r.status, status: r.status === 402 ? ("blocked" as const) : ("fail" as const), detail: `HTTP ${r.status} — ${String(r.body.error ?? "")}` };
+  });
+  const redeemed = await step(emit, "redeem", "Paying agent redeems with its signature", async () => {
+    const r = await requestSignal(vault, { txHash: paid.hash, signer: agentKp });
+    if (r.status !== 200) throw new Error(`server answered ${r.status}: ${JSON.stringify(r.body)}`);
+    return { code: r.status, txHash: paid.hash, detail: "HTTP 200 — signal unlocked for the payer only" };
+  });
+  const ok = unsigned.code === 402 && forged.code === 402 && redeemed.code === 200;
+  return { ok, summary: "Stolen payment hash refused; only the paying agent can redeem", txHashes: tx };
 }

@@ -10,6 +10,9 @@
  *   cooldown  burst of 2 payments → #2 rejected on-chain (CooldownActive)
  *   overspend 6 XLM drain → rejected in preflight AND on-chain (ExceedsSpendLimit)
  *   replay    spent X-Payment-Tx re-used → HTTP 409
+ *   payee     payment to an unlisted address → rejected on-chain (PayeeNotAllowed)
+ *   steal     fresh payment hash presented by a third party → HTTP 402
+ *   withdraw  demo owner withdraws 0.1 XLM from the vault
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -74,9 +77,9 @@ async function control(action: string): Promise<Done> {
 async function main() {
   const serverProc = await ensureServer();
   try {
-    console.log(`PolicyGuard v2 vault ${DEMO_VAULT}\n  ${labContract(DEMO_VAULT)}\nAgent ${AGENT}`);
+    console.log(`PolicyGuard v3 vault ${DEMO_VAULT}\n  ${labContract(DEMO_VAULT)}\nAgent ${AGENT}`);
     const results: Record<string, Done> = {};
-    for (const a of ["reset", "cycle", "cooldown", "overspend", "replay"]) results[a] = await control(a);
+    for (const a of ["reset", "cycle", "cooldown", "overspend", "replay", "payee", "steal", "withdraw"]) results[a] = await control(a);
 
     const p = await getPolicy(DEMO_VAULT);
     const checks = [
@@ -85,6 +88,9 @@ async function main() {
       { name: "Rapid 2nd payment rejected on-chain (CooldownActive)", pass: results.cooldown.ok },
       { name: "6 XLM drain rejected on-chain (ExceedsSpendLimit)", pass: results.overspend.ok },
       { name: "Replayed X-Payment-Tx refused (HTTP 409)", pass: results.replay.ok },
+      { name: "Payment to unlisted payee rejected on-chain (PayeeNotAllowed)", pass: results.payee.ok },
+      { name: "Stolen payment hash refused without the agent's signature (HTTP 402)", pass: results.steal.ok },
+      { name: "Owner withdraws from the vault on-chain", pass: results.withdraw.ok },
     ];
     const transactions = {
       setPolicy: results.reset.txHashes.setPolicy,
@@ -93,6 +99,9 @@ async function main() {
       cooldownBurstPayment: results.cooldown.txHashes.payment,
       cooldownViolation: results.cooldown.txHashes.cooldownViolation,
       overLimitViolation: results.overspend.txHashes.overLimitViolation,
+      payeeViolation: results.payee.txHashes.payeeViolation,
+      stolenHashPayment: results.steal.txHashes.payment,
+      ownerWithdraw: results.withdraw.txHashes.withdraw,
     };
     const proof = {
       generatedAt: new Date().toISOString(),

@@ -5,25 +5,29 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { Account, BASE_FEE, Contract, rpc, scValToNative, StrKey, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
-import { NETWORK_PASSPHRASE, REFLECTOR, rpcServer } from "../../agent/src/stellar.js";
+import { Account, BASE_FEE, Contract, Keypair, rpc, scValToNative, StrKey, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
+import { NETWORK_PASSPHRASE, paymentProofMessage, REFLECTOR, rpcServer } from "../../agent/src/stellar.js";
 import { DATA_DIR, MERCHANT, PRICE, MAX_PAYMENT_AGE_S, ACCEPTED_WASM_HASHES } from "./config.js";
 
 // ---------------------------------------------------------------- PolicyGuard identity
-const wasmCache = new Map<string, string | null>();
+const wasmCache = new Map<string, string>();
 
-/** sha256 of the contract's Wasm, or null if it isn't a Wasm contract. */
+/**
+ * sha256 of the contract's Wasm, or null if it can't be fetched (not a Wasm
+ * contract, or a transient RPC error). Only successful lookups are cached, so
+ * an RPC hiccup doesn't make a valid vault look foreign until restart.
+ */
 export async function wasmHashOf(contractId: string): Promise<string | null> {
-  if (wasmCache.has(contractId)) return wasmCache.get(contractId)!;
-  let hash: string | null = null;
+  const cached = wasmCache.get(contractId);
+  if (cached) return cached;
   try {
     const wasm = await rpcServer.getContractWasmByContractId(contractId);
-    hash = createHash("sha256").update(wasm).digest("hex");
+    const hash = createHash("sha256").update(wasm).digest("hex");
+    wasmCache.set(contractId, hash);
+    return hash;
   } catch {
-    hash = null;
+    return null;
   }
-  wasmCache.set(contractId, hash);
-  return hash;
 }
 
 export async function isPolicyGuard(contractId: string, hashes = ACCEPTED_WASM_HASHES): Promise<boolean> {
@@ -73,7 +77,17 @@ export type VerifiedPayment = {
   ageSeconds: number;
 };
 
-export async function verifyPayment(hash: string): Promise<VerifiedPayment> {
+/** True if `sigB64` is `agent`'s ed25519 signature over the payment proof message. */
+function signedByAgent(agent: string, hash: string, sigB64: string | undefined): boolean {
+  if (!sigB64 || !StrKey.isValidEd25519PublicKey(agent)) return false;
+  try {
+    return Keypair.fromPublicKey(agent).verify(Buffer.from(paymentProofMessage(hash)), Buffer.from(sigB64, "base64"));
+  } catch {
+    return false;
+  }
+}
+
+export async function verifyPayment(hash: string, sigB64?: string): Promise<VerifiedPayment> {
   const tx = await rpcServer.getTransaction(hash);
   if (tx.status === rpc.Api.GetTransactionStatus.NOT_FOUND) throw new PaymentError("Transaction not found on Stellar Testnet (yet)");
   if (tx.status !== rpc.Api.GetTransactionStatus.SUCCESS) throw new PaymentError("Transaction failed on-chain; no payment was made");
@@ -81,6 +95,7 @@ export async function verifyPayment(hash: string): Promise<VerifiedPayment> {
   const ageS = Math.floor(Date.now() / 1000) - tx.createdAt;
   if (ageS > MAX_PAYMENT_AGE_S) throw new PaymentError(`Payment is too old (${ageS}s > ${MAX_PAYMENT_AGE_S}s)`);
 
+  let mismatch: string | undefined;
   for (const ev of tx.events.contractEventsXdr.flat()) {
     const id = ev.contractId?.value;
     if (!id) continue;
@@ -93,8 +108,20 @@ export async function verifyPayment(hash: string): Promise<VerifiedPayment> {
 
     const [, agent, to] = topics as [string, string, string];
     const data = scValToNative(body.data) as { amount: bigint; spent: bigint; timestamp_ms: bigint };
-    if (to !== MERCHANT) throw new PaymentError(`Payment went to ${to}, expected ${MERCHANT}`);
-    if (data.amount < PRICE) throw new PaymentError(`Paid ${data.amount} stroops, price is ${PRICE}`);
+    if (to !== MERCHANT) {
+      mismatch = `Payment went to ${to}, expected ${MERCHANT}`;
+      continue;
+    }
+    if (data.amount < PRICE) {
+      mismatch = `Paid ${data.amount} stroops, price is ${PRICE}`;
+      continue;
+    }
+    // Only the paying agent may redeem: a hash read off the ledger is not enough.
+    if (!signedByAgent(agent, hash, sigB64)) {
+      throw new PaymentError(
+        "Missing or invalid X-Payment-Sig: the paying agent must sign 'orbitguard-x402:<tx hash>' (ed25519, base64)",
+      );
+    }
     return {
       txHash: hash,
       ledger: tx.ledger,
@@ -107,7 +134,7 @@ export async function verifyPayment(hash: string): Promise<VerifiedPayment> {
       ageSeconds: ageS,
     };
   }
-  throw new PaymentError("Transaction did not include a PolicyGuard.pay to this API");
+  throw new PaymentError(mismatch ?? "Transaction did not include a PolicyGuard.pay to this API");
 }
 
 // ---------------------------------------------------------------- oracle
