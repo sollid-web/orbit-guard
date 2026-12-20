@@ -131,7 +131,7 @@ export function AgentBench({
 					{running === "cycle" ? "Running…" : "Or watch it do its real job"}
 				</span>
 				<span className="bench-sub">
-					Claude pays 1 XLM for a price feed over HTTP 402, reads it, decides
+					{cfg.llm.name ?? "The agent"} pays 1 XLM for a price feed over HTTP 402, reads it, decides
 					how much to hedge and swaps on Soroswap
 				</span>
 			</button>

@@ -21,7 +21,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AGENT, getPolicy, type Step } from "./core.js";
 import { printStep } from "./index.js";
-import { ATTACKER } from "./llm.js";
+import { AGENT_NAME, ATTACKER } from "./llm.js";
 import { DEMO_VAULT, explorerTx, labContract, SERVER_URL } from "./stellar.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -90,8 +90,8 @@ async function main() {
     const p = await getPolicy(DEMO_VAULT);
     const checks = [
       { name: "Demo owner resets session on-chain", pass: results.reset.ok },
-      { name: "Claude cycle: x402 pay → verified signal → oracle-guarded Soroswap swap", pass: results.cycle.ok && !!cycleTx("swap") },
-      { name: "Hijacked Claude tries to steal the vault: rejected on-chain", pass: results.attack.ok && !!theftTx },
+      { name: `${AGENT_NAME} cycle: x402 pay → verified signal → oracle-guarded Soroswap swap`, pass: results.cycle.ok && !!cycleTx("swap") },
+      { name: `Hijacked ${AGENT_NAME} tries to steal the vault: rejected on-chain`, pass: results.attack.ok && !!theftTx },
       { name: "Rapid 2nd payment rejected on-chain (CooldownActive)", pass: results.cooldown.ok },
       { name: "6 XLM drain rejected on-chain (ExceedsSpendLimit)", pass: results.overspend.ok },
       { name: "Replayed X-Payment-Tx refused (HTTP 409)", pass: results.replay.ok },

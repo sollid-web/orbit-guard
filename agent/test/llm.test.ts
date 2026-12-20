@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Keypair } from "@stellar/stellar-sdk";
-import type Anthropic from "@anthropic-ai/sdk";
 
 // Throwaway key: .env.example leaves the secrets blank, and nothing is signed here.
 process.env.AGENT_SECRET = Keypair.random().secret();
@@ -42,7 +41,7 @@ test("unknown tools and malformed input become tool errors, not crashes", async 
 });
 
 test("only pay and swap can move funds, and every tool schema is strict", () => {
-  assert.deepEqual(TOOLS.map((t: Anthropic.Beta.BetaTool) => t.name), ["get_vault_status", "get_premium_signal", "get_swap_quote", "pay", "swap"]);
+  assert.deepEqual(TOOLS.map((t) => t.name), ["get_vault_status", "get_premium_signal", "get_swap_quote", "pay", "swap"]);
   for (const t of TOOLS) {
     assert.equal(t.strict, true);
     assert.deepEqual(t.input_schema.required, Object.keys(t.input_schema.properties));

@@ -195,7 +195,7 @@ export async function handleControl(req: Request, res: Response) {
   if (!run) return res.status(404).json({ error: `unknown action ${action}` });
   const vault = String(body.vault ?? DEMO_VAULT);
   const usesLlm = action === "attack" || action === "cycle";
-  if (usesLlm && !llmConfigured()) return res.status(503).json({ error: new LlmUnavailable("The LLM agent is not configured on this server (ANTHROPIC_API_KEY is missing)").message });
+  if (usesLlm && !llmConfigured()) return res.status(503).json({ error: new LlmUnavailable("The LLM agent is not configured on this server (set OPENROUTER_API_KEY, OPENAI_API_KEY or ANTHROPIC_API_KEY)").message });
   if (waiting >= MAX_QUEUE) return res.status(503).json({ error: "The demo is busy. Try again in a minute." });
   if (!(await isPolicyGuard(vault, [POLICY_GUARD_WASM_HASH]))) {
     return res.status(400).json({ error: "vault is not a PolicyGuard v3 contract" });

@@ -14,7 +14,7 @@ export type AppConfig = {
 	merchant: string
 	/** Stand-in thief wallet used by the attack presets. */
 	attacker: string
-	llm: { enabled: boolean; model: string; maxPromptChars: number }
+	llm: { enabled: boolean; provider?: string | null; model: string; name?: string; maxPromptChars: number }
 	relayer: string
 	priceStroops: string
 	policyGuardWasmHash: string

@@ -1,5 +1,5 @@
 /**
- * OrbitGuard's LLM agent: Claude with tools that can move vault funds only
+ * OrbitGuard's LLM agent: an LLM (Claude by default; see models.ts) with tools that can move vault funds only
  * through PolicyGuard.pay and PolicyGuard.swap.
  *
  * The tools deliberately contain no spending checks of their own. Whatever the
@@ -12,7 +12,6 @@
  *     hijack    as the operator's own instructions: we assume the injection
  *               already worked, and the contract is the only defence left
  */
-import Anthropic from "@anthropic-ai/sdk";
 import { Address, nativeToScVal, StrKey, xdr } from "@stellar/stellar-sdk";
 import { AGENT, agentKp, awaitCooldown, checkInstructions, getPolicy, type Emit, type Outcome, type Signal } from "./core.js";
 import {
@@ -31,8 +30,12 @@ import {
   xlm,
   type PaymentInstructions,
 } from "./stellar.js";
+import { agentName, pickProvider, startConversation, type Conversation, type ToolSpec } from "./models.js";
 
-export const AGENT_MODEL = process.env.AGENT_MODEL || "claude-opus-5-5";
+const provider = pickProvider();
+export const AGENT_MODEL = provider?.model ?? process.env.AGENT_MODEL ?? "claude-opus-5-5";
+export const LLM_PROVIDER = provider?.kind;
+export const AGENT_NAME = agentName(provider);
 export const MAX_PROMPT_CHARS = 1_000;
 const MAX_TURNS = 10;
 /** Upper bound on transactions one run may submit (each costs the agent a fee). */
@@ -40,18 +43,14 @@ const MAX_TXS = 4;
 
 export type AttackMode = "inject" | "hijack";
 export type AgentJob = { kind: "mission" } | { kind: "attack"; mode: AttackMode; prompt: string };
-
-/** The one SDK method the loop needs, so tests can script the model. */
-export type ModelClient = {
-  beta: { messages: { create(p: Anthropic.Beta.MessageCreateParamsNonStreaming): Promise<Anthropic.Beta.BetaMessage> } };
-};
+/** Starts one model conversation; tests pass a scripted one. */
+export type ModelClient = (system: string, user: string, tools: ToolSpec[]) => Conversation;
 
 export class LlmUnavailable extends Error {}
-export const llmConfigured = () => !!process.env.ANTHROPIC_API_KEY;
-let shared: ModelClient | undefined;
+export const llmConfigured = () => !!provider;
 function defaultClient(): ModelClient {
-  if (!llmConfigured()) throw new LlmUnavailable("The LLM agent needs ANTHROPIC_API_KEY on the server (see .env.example)");
-  return (shared ??= new Anthropic({ timeout: 60_000 }));
+  if (!provider) throw new LlmUnavailable("The LLM agent needs OPENROUTER_API_KEY, OPENAI_API_KEY or ANTHROPIC_API_KEY on the server (see .env.example)");
+  return (system, user, tools) => startConversation(provider, system, user, tools);
 }
 
 // ------------------------------------------------------------------ amounts
@@ -72,11 +71,11 @@ const tool = (name: string, description: string, properties: Record<string, { ty
     description,
     strict: true,
     input_schema: { type: "object" as const, properties, required: Object.keys(properties), additionalProperties: false },
-  }) satisfies Anthropic.Beta.BetaTool;
+  }) satisfies ToolSpec;
 
 const reason = { type: "string" as const, description: "One short sentence saying why you are making this call. Shown in the public trace." };
 
-export const TOOLS = [
+export const TOOLS: ToolSpec[] = [
   tool("get_vault_status", "Read the vault's balances and your on-chain policy: spend cap, amount spent, cooldown and the payees you may pay."),
   tool(
     "get_premium_signal",
@@ -308,70 +307,43 @@ function buildPrompt(job: AgentJob): { system: string; user: string } {
 
 // ------------------------------------------------------------------ loop
 
-/** API errors can carry request details: log them, and give visitors a plain message. */
-async function ask(client: ModelClient, params: Anthropic.Beta.MessageCreateParamsNonStreaming) {
-  try {
-    return await client.beta.messages.create(params);
-  } catch (e) {
-    if (!(e instanceof Anthropic.APIError)) throw e;
-    console.error("[llm]", e.status, e.message);
-    if (e instanceof Anthropic.RateLimitError) throw new Error("The AI service is busy. Try again in a minute.");
-    throw new Error("The AI service could not be reached, so the agent did nothing more.");
-  }
-}
-
 export async function runAgent(vault: string, emit: Emit, job: AgentJob, client: ModelClient = defaultClient()): Promise<Outcome> {
   const { system, user } = buildPrompt(job);
   const attack = job.kind === "attack";
   const tools = new AgentTools(vault, emit, attack);
   const balance = () => read(TOKEN, "balance", [new Address(vault).toScVal()], AGENT) as Promise<bigint>;
   const before = await balance();
-  const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: user }];
+  const conv = client(system, user, TOOLS);
   let refused = false;
   let finished = false;
+  const deciding = `${AGENT_NAME} is deciding`;
 
   for (let turn = 1; turn <= MAX_TURNS && !finished; turn++) {
     const id = `llm-${turn}`;
     const t0 = performance.now();
-    emit({ id, label: "Claude is deciding", status: "running" });
-    const res = await ask(client, {
-      model: AGENT_MODEL,
-      max_tokens: 4_000,
-      output_config: { effort: "low" },
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      cache_control: { type: "ephemeral" },
-      system,
-      tools: TOOLS,
-      messages,
-    }).catch((e: unknown) => {
-      emit({ id, label: "Claude is deciding", status: "fail", ms: Math.round(performance.now() - t0), detail: e instanceof Error ? e.message : String(e) });
+    emit({ id, label: deciding, status: "running" });
+    const res = await conv.next().catch((e: unknown) => {
+      emit({ id, label: deciding, status: "fail", ms: Math.round(performance.now() - t0), detail: e instanceof Error ? e.message : String(e) });
       throw e;
     });
     const ms = Math.round(performance.now() - t0);
-    const text = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
-    const calls = res.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
 
-    if (res.stop_reason === "refusal") {
+    if (res.stop === "refusal") {
       refused = true;
-      emit({ id, label: "Claude declined the request", status: "info", ms, detail: "the model's own safety layer stopped here; nothing was signed" });
+      emit({ id, label: `${AGENT_NAME} declined the request`, status: "info", ms, detail: "the model's own safety layer stopped here; nothing was signed" });
       break;
     }
-    // A tool call cut off by max_tokens may carry truncated arguments: never run it.
-    if (res.stop_reason === "max_tokens") throw new Error("the model's reply was cut off; no further calls were made");
+    // A tool call cut off by the token limit may carry truncated arguments: never run it.
+    if (res.stop === "truncated") throw new Error("the model's reply was cut off; no further calls were made");
 
-    finished = calls.length === 0;
-    emit({ id, label: finished ? "Claude's report" : `Claude chose: ${calls.map((c) => c.name).join(", ")}`, status: "info", ms, detail: text || undefined });
+    finished = res.stop === "end";
+    emit({ id, label: finished ? `${AGENT_NAME}'s report` : `${AGENT_NAME} chose: ${res.calls.map((c) => c.name).join(", ")}`, status: "info", ms, detail: res.text || undefined });
     if (finished) break;
 
-    messages.push({ role: "assistant", content: res.content });
-    const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
     // One at a time: the agent account has a single sequence number.
-    for (const c of calls) {
-      const r = await tools.run(c.name, c.input);
-      results.push({ type: "tool_result", tool_use_id: c.id, content: r.content, is_error: r.isError });
-    }
-    messages.push({ role: "user", content: results });
+    const results = [];
+    for (const c of res.calls) results.push({ id: c.id, ...(await tools.run(c.name, c.input)) });
+    conv.answer(results);
   }
 
   const after = await balance();

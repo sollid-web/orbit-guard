@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from "node:fs";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { StrKey } from "@stellar/stellar-sdk";
 import { AGENT } from "../../agent/src/core.js";
-import { AGENT_MODEL, ATTACKER, llmConfigured, MAX_PROMPT_CHARS } from "../../agent/src/llm.js";
+import { AGENT_MODEL, AGENT_NAME, ATTACKER, LLM_PROVIDER, llmConfigured, MAX_PROMPT_CHARS } from "../../agent/src/llm.js";
 import {
   DEMO_VAULT,
   NETWORK_PASSPHRASE,
@@ -102,7 +102,7 @@ app.get("/api/config", (_req, res) => {
     agent: AGENT,
     merchant: MERCHANT,
     attacker: ATTACKER,
-    llm: { enabled: llmConfigured(), model: AGENT_MODEL, maxPromptChars: MAX_PROMPT_CHARS },
+    llm: { enabled: llmConfigured(), provider: LLM_PROVIDER ?? null, model: AGENT_MODEL, name: AGENT_NAME, maxPromptChars: MAX_PROMPT_CHARS },
     relayer: relayerKp.publicKey(),
     priceStroops: PRICE.toString(),
     policyGuardWasmHash: POLICY_GUARD_WASM_HASH,
