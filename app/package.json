@@ -1,5 +1,5 @@
 {
-  "name": "@stellar-scaffold/ui-react",
+  "name": "@orbitguard/app",
   "type": "module",
   "version": "0.0.1",
   "private": true,
@@ -18,17 +18,13 @@
     "@theahaco/ts-config": "^1.3.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
-    "react-router-dom": "^7.18.1",
     "smart-account-kit": "^0.11.1",
     "@creit.tech/stellar-wallets-kit": "2.8.0"
   },
   "devDependencies": {
-    "@types/lodash": "^4.17.24",
     "@types/react": "^19.2.15",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.0",
-    "concurrently": "^10.0.3",
-    "dotenv": "^17.4.2",
     "eslint": "^10.0.0",
     "glob": "^13.0.6",
     "globals": "^17.6.0",
@@ -46,8 +42,5 @@
       "prettier --write --ignore-unknown"
     ]
   },
-  "prettier": "@theahaco/ts-config/prettier",
-  "engines": {
-    "stellar-scaffold": ">=0.0.24"
-  }
+  "prettier": "@theahaco/ts-config/prettier"
 }

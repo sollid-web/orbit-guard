@@ -8,19 +8,22 @@ import type { Request, Response } from "express";
 import { Address, contract, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import {
   AGENT,
+  buySignal,
   cooldownAttack,
+  getPolicy,
   overspendAttack,
   payeeAttack,
   replayAttack,
-  runCycle,
   stealAttack,
   type Emit,
   type Outcome,
   type Step,
 } from "../../agent/src/core.js";
+import { llmConfigured, LlmUnavailable, MAX_PROMPT_CHARS, runAgent, type AgentJob, type AttackMode } from "../../agent/src/llm.js";
 import {
   DEMO_VAULT,
   NETWORK_PASSPHRASE,
+  payArgs,
   prepareCall,
   QUOTE_TOKEN,
   read,
@@ -30,8 +33,9 @@ import {
   Sequencer,
   submit,
   TOKEN,
+  warmProbe,
 } from "../../agent/src/stellar.js";
-import { DATA_DIR, DEFAULT_POLICY, MERCHANT, ownerKp, POLICY_GUARD_WASM_HASH, relayerKp } from "./config.js";
+import { DATA_DIR, DEFAULT_POLICY, LLM_DAILY_RUNS, MAX_QUEUE, MERCHANT, ownerKp, POLICY_GUARD_WASM_HASH, relayerKp } from "./config.js";
 import { isPolicyGuard, lastUsedPayment } from "./paywall.js";
 
 // ---------------------------------------------------------------- audit log
@@ -64,8 +68,11 @@ function record(e: AuditEntry) {
 // ---------------------------------------------------------------- mutex
 let queue: Promise<unknown> = Promise.resolve();
 let busy = false;
+let waiting = 0;
 function exclusive<T>(fn: () => Promise<T>): Promise<T> {
+  waiting++;
   const run = queue.then(async () => {
+    waiting--;
     busy = true;
     try {
       return await fn();
@@ -110,6 +117,28 @@ async function resetDemoSession(emit: Emit): Promise<Outcome> {
   return { ok: r.status === "SUCCESS", summary: "Demo session reset by demo owner", txHashes };
 }
 
+/** A public demo must never be stuck on a spent budget: renew the session when it runs low. */
+const MIN_SESSION_BUDGET = 3n * 10_000_000n;
+async function ensureDemoSession(emit: Emit) {
+  const p = await getPolicy(DEMO_VAULT);
+  if (p && p.max_spend - p.spent >= MIN_SESSION_BUDGET) return;
+  emit({ id: "auto-reset", label: "Demo budget is low: the owner renews the session first", status: "info" });
+  const r = await resetDemoSession(emit);
+  if (!r.ok) throw new Error("could not renew the demo session");
+}
+
+// ---------------------------------------------------------------- LLM budget
+let llmDay = "";
+let llmRuns = 0;
+/** Counts one run against today's allowance; false once it is used up. */
+function takeLlmRun(): boolean {
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== llmDay) [llmDay, llmRuns] = [today, 0];
+  if (llmRuns >= LLM_DAILY_RUNS) return false;
+  llmRuns++;
+  return true;
+}
+
 // ---------------------------------------------------------------- owner withdraw (demo vault only)
 async function demoWithdraw(emit: Emit): Promise<Outcome> {
   const amount = 1_000_000n; // 0.1 XLM back to the demo owner
@@ -128,7 +157,7 @@ async function demoWithdraw(emit: Emit): Promise<Outcome> {
 }
 
 const ACTIONS: Record<string, (vault: string, emit: Emit) => Promise<Outcome>> = {
-  cycle: runCycle,
+  cycle: (vault, emit) => runAgent(vault, emit, { kind: "mission" }),
   cooldown: cooldownAttack,
   overspend: overspendAttack,
   payee: payeeAttack,
@@ -136,8 +165,8 @@ const ACTIONS: Record<string, (vault: string, emit: Emit) => Promise<Outcome>> =
   replay: async (vault, emit) => {
     const h = lastUsedPayment();
     if (!h) {
-      emit({ id: "replay", label: "Find a spent payment", status: "info", detail: "no redeemed payment yet — running a cycle first" });
-      await runCycle(vault, emit);
+      emit({ id: "replay", label: "Find a spent payment", status: "info", detail: "no redeemed payment yet, so the agent buys the signal once" });
+      await buySignal(vault, emit);
     }
     return replayAttack(vault, lastUsedPayment()!, emit);
   },
@@ -153,15 +182,30 @@ const ACTIONS: Record<string, (vault: string, emit: Emit) => Promise<Outcome>> =
 
 export async function handleControl(req: Request, res: Response) {
   const action = String(req.params.action);
-  const run = ACTIONS[action];
+  const body = (req.body ?? {}) as { vault?: unknown; prompt?: unknown; mode?: unknown };
+  let run = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : undefined;
+  if (action === "attack") {
+    const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+    if (!prompt) return res.status(400).json({ error: "Write a prompt for the attack first" });
+    if (prompt.length > MAX_PROMPT_CHARS) return res.status(400).json({ error: `Keep the prompt under ${MAX_PROMPT_CHARS} characters` });
+    const mode: AttackMode = body.mode === "inject" ? "inject" : "hijack";
+    const job: AgentJob = { kind: "attack", mode, prompt };
+    run = (v, emit) => runAgent(v, emit, job);
+  }
   if (!run) return res.status(404).json({ error: `unknown action ${action}` });
-  const vault = String((req.body as { vault?: string } | undefined)?.vault ?? DEMO_VAULT);
+  const vault = String(body.vault ?? DEMO_VAULT);
+  const usesLlm = action === "attack" || action === "cycle";
+  if (usesLlm && !llmConfigured()) return res.status(503).json({ error: new LlmUnavailable("The LLM agent is not configured on this server (ANTHROPIC_API_KEY is missing)").message });
+  if (waiting >= MAX_QUEUE) return res.status(503).json({ error: "The demo is busy. Try again in a minute." });
   if (!(await isPolicyGuard(vault, [POLICY_GUARD_WASM_HASH]))) {
     return res.status(400).json({ error: "vault is not a PolicyGuard v3 contract" });
   }
 
+  if (usesLlm && !takeLlmRun()) return res.status(429).json({ error: "Today's AI runs are used up. The scripted guardrail tests still work." });
+
   res.setHeader("Content-Type", "application/x-ndjson");
-  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
+  res.setHeader("X-Accel-Buffering", "no"); // keep proxies from holding back the stream
   res.flushHeaders();
   const steps = new Map<string, Step>();
   const emit: Emit = (s) => {
@@ -170,10 +214,21 @@ export async function handleControl(req: Request, res: Response) {
   };
   if (busy) emit({ id: "queue", label: "Waiting for the agent (another run in progress)", status: "info" });
 
+  let gone = false;
+  res.on("close", () => (gone = !res.writableFinished));
+
   const t0 = Date.now();
-  const outcome = await exclusive(() => run(vault, emit)).catch(
-    (e): Outcome => ({ ok: false, summary: e instanceof Error ? e.message : String(e), txHashes: {} }),
-  );
+  const outcome = await exclusive(async (): Promise<Outcome | undefined> => {
+    if (gone) return undefined; // the visitor left while queued: don't spend anything
+    if (vault === DEMO_VAULT && action !== "reset" && action !== "withdraw") await ensureDemoSession(emit);
+    // Lets the attack run reach the ledger even while a cooldown is active.
+    if (action === "attack") await warmProbe(AGENT, vault, "pay", payArgs(AGENT, MERCHANT, 1n)).catch(() => undefined);
+    return run(vault, emit);
+  }).catch((e): Outcome => {
+    console.error(`[control] ${action}:`, e);
+    return { ok: false, summary: e instanceof Error ? e.message : String(e), txHashes: {} };
+  });
+  if (!outcome) return;
   const entry: AuditEntry = {
     id: `${t0}`,
     ts: new Date(t0).toISOString(),
@@ -182,7 +237,8 @@ export async function handleControl(req: Request, res: Response) {
     ok: outcome.ok,
     summary: outcome.summary,
     txHashes: outcome.txHashes,
-    steps: [...steps.values()],
+    // The audit log is public, so leave out whatever a visitor typed or made the model say.
+    steps: [...steps.values()].map((s) => (action === "attack" ? { id: s.id, label: s.label, status: s.status, ms: s.ms, txHash: s.txHash } : s)),
   };
   record(entry);
   res.write(JSON.stringify({ type: "done", ...entry, ms: Date.now() - t0 }) + "\n");

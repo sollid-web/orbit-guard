@@ -184,7 +184,6 @@ export async function premiumSignal() {
   const changePct = prev ? ((last.p - prev.p) / prev.p) * 100 : null;
   const hi = Math.max(...series.map((s) => s.p));
   const lo = Math.min(...series.map((s) => s.p));
-  const signal = changePct === null ? "HOLD" : changePct > 0.25 ? "BUY" : changePct < -0.25 ? "SELL" : "HOLD";
 
   return {
     pair: "XLM/USD",
@@ -193,7 +192,6 @@ export async function premiumSignal() {
     changePct,
     volatility1hPct,
     rangePct: ((hi - lo) / lo) * 100,
-    signal,
     series,
     oracle: { name: "Reflector (SEP-40)", contractId: REFLECTOR, resolutionSeconds: resS },
     publishedAt: new Date(last.t * 1000).toISOString(),

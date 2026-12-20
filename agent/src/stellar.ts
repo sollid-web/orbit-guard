@@ -31,7 +31,8 @@ export const TOKEN = env("TOKEN_CONTRACT_ID");
 export const QUOTE_TOKEN = env("QUOTE_TOKEN_CONTRACT_ID");
 export const ROUTER = env("SOROSWAP_ROUTER_ID");
 export const REFLECTOR = env("REFLECTOR_CONTRACT_ID");
-export const SERVER_URL = process.env.SERVER_URL ?? "http://localhost:4021";
+// When hosted, the platform picks PORT and the agent calls the server it lives in.
+export const SERVER_URL = process.env.PORT ? `http://localhost:${process.env.PORT}` : (process.env.SERVER_URL ?? "http://localhost:4021");
 export const rpcServer = new rpc.Server(RPC_URL);
 
 export const STROOPS = 10_000_000n;
@@ -68,11 +69,14 @@ function invoke(source: Account, contractId: string, fn: string, args: xdr.ScVal
 }
 
 export class SimulationRejected extends Error {
+  /** True if PolicyGuard itself refused, rather than the network or the RPC. */
+  readonly guard: boolean;
   constructor(
     public reason: string,
     raw: string,
   ) {
     super(`${reason}: ${raw.split("\n")[0]}`);
+    this.guard = guardErrorFromText(raw) !== undefined;
   }
 }
 
@@ -115,6 +119,31 @@ export async function prepareCall(
 }
 
 /**
+ * Resources from the last successful probe per contract function. While a
+ * cooldown is active every probe is refused too; the storage keys touched are
+ * the same each time, so the previous probe's footprint still applies.
+ */
+const probes = new Map<string, { data: xdr.SorobanTransactionData; minResourceFee: string }>();
+
+async function probe(source: Account, contractId: string, fn: string, args: xdr.ScVal[], timeoutS: number) {
+  const key = `${contractId}:${fn}`;
+  const sim = await rpcServer.simulateTransaction(invoke(source, contractId, fn, args, timeoutS));
+  if (!rpc.Api.isSimulationError(sim)) {
+    const fresh = { data: sim.transactionData.build(), minResourceFee: sim.minResourceFee };
+    probes.set(key, fresh);
+    return fresh;
+  }
+  const cached = probes.get(key);
+  if (cached) return cached;
+  throw new SimulationRejected(guardErrorFromText(sim.error) ?? "Probe simulation failed", sim.error);
+}
+
+/** Probe a call now so `forceCall` can still be used once its cooldown is active. */
+export async function warmProbe(publicKey: string, contractId: string, fn: string, args: xdr.ScVal[]) {
+  await probe(new Account(publicKey, "0"), contractId, fn, args, 30);
+}
+
+/**
  * Build a signed tx whose arguments simulation would refuse, so the contract
  * itself rejects it on-chain. Footprint and resources come from simulating
  * `probeArgs` (same storage keys); the source-account auth entry carries the
@@ -129,10 +158,7 @@ export async function forceCall(
   probeArgs: xdr.ScVal[],
   timeoutS = 120,
 ): Promise<Transaction> {
-  const sim = await rpcServer.simulateTransaction(invoke(seq.account(), contractId, fn, probeArgs, timeoutS));
-  if (rpc.Api.isSimulationError(sim)) {
-    throw new SimulationRejected(guardErrorFromText(sim.error) ?? "Probe simulation failed", sim.error);
-  }
+  const resources = await probe(seq.account(), contractId, fn, probeArgs, timeoutS);
   const auth = new xdr.SorobanAuthorizationEntry({
     credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
     rootInvocation: new xdr.SorobanAuthorizedInvocation({
@@ -146,10 +172,10 @@ export async function forceCall(
       subInvocations: [],
     }),
   });
-  const fee = (BigInt(sim.minResourceFee) * 2n + 10_000n).toString();
+  const fee = (BigInt(resources.minResourceFee) * 2n + 10_000n).toString();
   const tx = new TransactionBuilder(seq.account(), { fee, networkPassphrase: NETWORK_PASSPHRASE })
     .addOperation(Operation.invokeContractFunction({ contract: contractId, function: fn, args: realArgs, auth: [auth] }))
-    .setSorobanData(sim.transactionData.build())
+    .setSorobanData(resources.data)
     .setTimeout(timeoutS)
     .build();
   tx.sign(kp);

@@ -82,14 +82,23 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 				</div>
 			</header>
 
+			<section className="hero">
+				<h1>Assume your AI agent gets hacked.</h1>
+				<p>
+					This agent can spend from a real Stellar Testnet vault. Tell it to steal the money: the limits are enforced by a smart contract, not by
+					the AI. No wallet or sign-up needed.
+				</p>
+			</section>
+
 			<StateStrip state={vault.data} error={vault.error} ownerAddress={session?.address} priceStroops={BigInt(cfg.priceStroops)} />
 
 			<main className="grid">
 				<div className="col-main">
 					<AgentBench
+						cfg={cfg}
 						vaultId={vaultId}
 						isDemo={isDemo}
-						agentAuthorized={!!vault.data?.policy}
+						agentAuthorized={!vault.data || !!vault.data.policy}
 						onFinished={() => {
 							void vault.refresh()
 							void audit.refresh()

@@ -12,15 +12,15 @@
     "test:contracts": "cargo test -p policy-guard",
     "build": "npm run build --workspace app",
     "typecheck": "npm run typecheck -w server -w agent",
-    "check": "npm run test:contracts && npm run typecheck && npm run lint --workspace app && npm run build",
+    "check": "npm run test:contracts && npm run typecheck && npm run test:agent && npm run lint --workspace app && npm run build && npm run test:e2e",
     "lint": "npm run lint --workspaces --if-present",
     "format": "prettier . --write",
-    "format:check": "prettier . --check"
+    "format:check": "prettier . --check",
+    "test:agent": "npm test --workspace agent",
+    "test:e2e": "npm test --workspace e2e --"
   },
   "workspaces": [
     "app",
-    "app-lib",
-    "app-lib/clients/*",
     "e2e",
     "server",
     "agent"

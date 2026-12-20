@@ -13,7 +13,8 @@ npm run lint  --workspace app
 
 Vite + React 19 + TypeScript, no router, no scaffold-generated clients. The
 app reads everything it needs from the server (`GET /api/config`) and Testnet
-RPC; `PUBLIC_SERVER_URL` overrides the default `http://localhost:4021`.
+RPC. In dev the server is `http://localhost:4021`; a production build uses its
+own origin, because the server also serves the app. `PUBLIC_SERVER_URL` overrides both.
 
 - `src/lib/config.ts` — `loadConfig`, explorer/Lab link helpers, formatting.
 - `src/lib/chain.ts` — read-only RPC simulation: vault state (`get_policy`,
@@ -26,7 +27,7 @@ RPC; `PUBLIC_SERVER_URL` overrides the default `http://localhost:4021`.
 - `src/lib/bench.ts` — `POST /api/control/:action` NDJSON stream reader and
   `GET /api/audit`.
 - `src/components/` — `StateStrip` (5 s poll), `OraclePanel`, `OwnerDeck`,
-  `AgentBench`, `AuditLog`, shared `ui.tsx` (polling hook, toasts, links,
+  `AttackBox` (prompt attacks), `AgentBench`, `AuditLog`, shared `ui.tsx` (polling hook, toasts, links,
   countdown, sparkline).
 - `src/styles.css` — the whole theme (dark, CSS variables, no CSS framework).
 

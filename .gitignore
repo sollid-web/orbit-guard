@@ -2,10 +2,6 @@
 target
 .soroban
 
-# what `stellar scaffold build` deployed from this checkout. The directory
-# ignores itself for git; listing it here keeps Prettier out of it too
-.scaffold
-
 # test snapshot folders from sample contracts
 test_snapshots
 
@@ -36,10 +32,6 @@ lerna-debug.log*
 # macOS-specific files
 .DS_Store
 
-# generated contract bindings + clients (Binding packages and flattened index.ts)
-app-lib/clients/*
-!app-lib/clients/.gitkeep
-
 # Agent/editor scratch
 .claude/
 
@@ -48,3 +40,7 @@ app-lib/clients/*
 
 # x402 server replay store and demo output
 server/.data/
+
+# Playwright output
+test-results
+playwright-report

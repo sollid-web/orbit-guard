@@ -16,8 +16,6 @@ cargo_inherit = true
 crate-type = ["lib", "cdylib"]
 doctest = false
 
-# Pinned here (not via workspace) because the scaffold's example contracts
-# still build against soroban-sdk 28; OrbitGuard targets Protocol 30.
 [dependencies]
 soroban-sdk = "30.0.0"
 
