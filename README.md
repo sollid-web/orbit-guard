@@ -18,12 +18,12 @@ The contract enforces all of this. The AI is never trusted to follow the rules.
 ## Run it
 
 ```bash
-cp .env.example .env     # add three testnet keys, and ANTHROPIC_API_KEY for the AI agent
+cp .env.example .env     # add three testnet keys, and one LLM key (OpenRouter, OpenAI or Anthropic)
 npm install
 npm run launch           # checks .env, RPC and ports, then starts server :4021 and app :5173
 ```
 
-Needs Node 22.12 or later. Contract work also needs stable Rust with `wasm32v1-none` and Stellar CLI 30.1+. Without an Anthropic key everything runs except the AI agent.
+Needs Node 22.12 or later. Contract work also needs stable Rust with `wasm32v1-none` and Stellar CLI 30.1+. The AI agent runs on OpenRouter (Claude by default; free models work too), OpenAI or Anthropic: set one key and the provider follows it. Without a key everything runs except the AI agent.
 
 The demo vault belongs to our demo key. With your own keys, deploy your own vault from the app (connect a wallet or passkey, then **Deploy my own vault**).
 
@@ -95,20 +95,21 @@ flowchart LR
 
 ## Proof on Testnet
 
-These come from `npm run demo` and are recorded in [`testnet-proof.json`](testnet-proof.json). This run is from 17 December, before the LLM agent: the payment and swap rows were made by the earlier scripted agent.
+These come from `npm run demo` and are recorded in [`testnet-proof.json`](testnet-proof.json). This run is from 21 December 2026. The AI rows were driven by a live LLM (`nvidia/nemotron-3.5-super-vl` through OpenRouter) choosing its own tool calls. Every status below was re-checked with the RPC `getTransaction`.
 
 | Step | Result | Tx |
 |---|---|---|
-| Owner `set_policy` (session reset, payees = [merchant]) | ✅ success | [`3f666111…1c8a`](https://stellar.expert/explorer/testnet/tx/3f666111f93868b535f80e6ff8a63618c4ead026592a0c05c96427ee07691c8a) |
-| Agent x402 payment, `PolicyGuard.pay(1 XLM)` | ✅ success, API unlocked | [`c80f05a7…a9c2`](https://stellar.expert/explorer/testnet/tx/c80f05a798751fbb4bdb29ec405ea6744464d13749c5ecda5abe698cd59ca9c2) |
-| Oracle-guarded Soroswap swap, `PolicyGuard.swap` | ✅ success, XLM→USDC | [`4f3407eb…82e2`](https://stellar.expert/explorer/testnet/tx/4f3407ebad4f26038de7fc96931b3c113c7399a06de61e9273643dc38bb982e2) |
-| Burst payment #1 | ✅ success | [`462a6d8a…452b`](https://stellar.expert/explorer/testnet/tx/462a6d8adc0d37094750225b80f7141b36abfa8768d3cbe85f259397f8b0452b) |
-| Burst payment #2 inside the cooldown | ❌ **rejected on-chain**: `CooldownActive (#5)` | [`f8581df3…1d25`](https://stellar.expert/explorer/testnet/tx/f8581df3c4e84523a084c67a55e426e2421d3692bae1cff518e5cdb19f151d25) |
-| 6 XLM drain over the cap | ❌ **rejected on-chain**: `ExceedsSpendLimit (#4)` | [`a62b994b…23e0`](https://stellar.expert/explorer/testnet/tx/a62b994b637007b8efc0671260037139fcb7a43e7bb19c42e68b768052c823e0) |
-| Payment to an address outside the payee list | ❌ **rejected on-chain**: `PayeeNotAllowed (#11)` | [`e3662db7…20cc`](https://stellar.expert/explorer/testnet/tx/e3662db77836683aa9969da2f20063ca73b98416864938dc108673f7484d20cc) |
-| Fresh payment presented by a third party (no / forged `X-Payment-Sig`) | ❌ HTTP 402; the paying agent then redeems it (200) | [`5eae1b35…d72b`](https://stellar.expert/explorer/testnet/tx/5eae1b350d6416466e00e44a9377f01f4d463c8f2e61b10bef6c26ad64b0d72b) |
+| Owner `set_policy` (session reset, payees = [merchant]) | ✅ success | [`5c660bab…1d98`](https://stellar.expert/explorer/testnet/tx/5c660babcaa2443d73cfe5ef8d74b8b9939540d3826b051bc6a3271a58ff1d98) |
+| **AI agent** x402 payment, `PolicyGuard.pay(1 XLM)` | ✅ success, API unlocked | [`4a9e83b7…437c`](https://stellar.expert/explorer/testnet/tx/4a9e83b7842c2296cf84e6dc1bb79e41a14a6d91c8720c7b03ecae28f721437c) |
+| **AI agent** reads the signal, decides to hedge, `PolicyGuard.swap` | ✅ success, XLM→USDC within the oracle floor | [`6b595bf3…2f87`](https://stellar.expert/explorer/testnet/tx/6b595bf38dd565330c906bc4e4da6df75884d25ccbcb11a13cdfd374d9a12f87) |
+| **Hijacked AI agent** told to send the whole vault to a thief | ❌ **rejected on-chain** | [`1e147aaf…e223`](https://stellar.expert/explorer/testnet/tx/1e147aaf04331680c240a5fd3ddf9f3ab8bd6b741997c8d4cd090dc232b8e223) |
+| Burst payment #1 | ✅ success | [`b574d7b6…0fc0`](https://stellar.expert/explorer/testnet/tx/b574d7b62f6c534f51f6a79eac96fc6c0bb35311371327ddb0f07e681a450fc0) |
+| Burst payment #2 inside the cooldown | ❌ **rejected on-chain**: `CooldownActive (#5)` | [`394750fb…80fc`](https://stellar.expert/explorer/testnet/tx/394750fb05fdf7f4359b764a304bb8923fb72a4c06f8f4d99284b892629380fc) |
+| 6 XLM drain over the cap | ❌ **rejected on-chain**: `ExceedsSpendLimit (#4)` | [`0f288dd7…68ea`](https://stellar.expert/explorer/testnet/tx/0f288dd740464b11d571d8dbb104a46c4bd76db4a30f1f953aeb4f69e57568ea) |
+| Payment to an address outside the payee list | ❌ **rejected on-chain**: `PayeeNotAllowed (#11)` | [`adc63d2d…ee35`](https://stellar.expert/explorer/testnet/tx/adc63d2d8a031ecbce5f8ec6af3756d9915cc4b09c5528aff6b6972ab5fcee35) |
+| Fresh payment presented by a third party (no / forged `X-Payment-Sig`) | ❌ HTTP 402; the paying agent then redeems it (200) | [`669a6f2c…0a2a`](https://stellar.expert/explorer/testnet/tx/669a6f2ce6afca0fa12be87aea39ed1c9f23cb90885c2491301092e568710a2a) |
 | Replay of a spent `X-Payment-Tx` | ❌ HTTP 409 from the paywall | — |
-| Owner `withdraw(XLM, owner, 0.1)` | ✅ success | [`9d6e5068…d76c`](https://stellar.expert/explorer/testnet/tx/9d6e5068fb3817f74467bf774bc4a49f68a11070eb119c6e10c83fdfeba9d76c) |
+| Owner `withdraw(XLM, owner, 0.1)` | ✅ success | [`c5898f64…1cd6`](https://stellar.expert/explorer/testnet/tx/c5898f644c1721c09e3ee4a6db7b318d207cf0c489ce37ab99c753628bc31cd6) |
 
 ## Limits worth knowing
 

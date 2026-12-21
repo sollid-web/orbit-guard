@@ -44,3 +44,8 @@ server/.data/
 # Playwright output
 test-results
 playwright-report
+
+# editor swap files (may hold copies of .env)
+*.swp
+*.swo
+*~
