@@ -46,7 +46,7 @@ export function pickProvider(env: Record<string, string | undefined> = process.e
   return { kind, apiKey, model: env.AGENT_MODEL || d.model, baseUrl: (env.LLM_BASE_URL || d.baseUrl).replace(/\/+$/, "") };
 }
 
-export const BUSY = "The AI service is busy. Try again in a minute.";
+export const BUSY = "The AI model is busy or out of free quota for today. Try again later: the scripted guardrail tests below still work.";
 export const UNREACHABLE = "The AI service could not be reached, so the agent did nothing more.";
 
 // ------------------------------------------------------------------ OpenAI-compatible (OpenAI, OpenRouter)

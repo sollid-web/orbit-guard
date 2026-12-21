@@ -24,6 +24,8 @@
   // Public, non-secret settings. Contract IDs etc. come from .env.example inside the image.
   "vars": {
     "AGENT_MODEL": "nvidia/nemotron-3.5-super-vl:free",
-    "LLM_DAILY_RUNS": "40"
+    // A free OpenRouter key allows 50 model requests a day (a run uses 3 to 10).
+    // After a $10 credit purchase it allows 1000: raise this to about 100.
+    "LLM_DAILY_RUNS": "6"
   }
 }
