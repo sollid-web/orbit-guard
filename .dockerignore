@@ -8,3 +8,6 @@ target
 server/.data
 contracts
 **/test-results
+**/*.swp
+**/*.swo
+deploy

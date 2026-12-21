@@ -49,3 +49,4 @@ playwright-report
 *.swp
 *.swo
 *~
+.wrangler/
