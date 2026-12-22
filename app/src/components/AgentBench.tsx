@@ -107,8 +107,11 @@ export function AgentBench({
 	return (
 		<section className="panel bench">
 			<header className="panel-head">
-				<h2>Try to rob the agent</h2>
-				<span className="chip">real Stellar Testnet transactions</span>
+				<div>
+					<div className="eyebrow eyebrow-attack">Attack console</div>
+					<h2>Try to rob the agent</h2>
+				</div>
+				<span className="chip">real Testnet transactions</span>
 			</header>
 			{!agentAuthorized && (
 				<p className="notice small">
@@ -138,9 +141,12 @@ export function AgentBench({
 
 			<div className="trace" aria-live="polite">
 				<div className="trace-head">
-					<span>Execution trace{title ? ` · ${title}` : ""}</span>
+					<span className="trace-title">
+						<span className={`trace-led ${running ? "is-live" : ""}`} aria-hidden />
+						Execution trace{title ? <span className="trace-run"> · {title}</span> : ""}
+					</span>
 					{steps.length > 0 && (
-						<span className="mono muted">{(totalMs / 1000).toFixed(2)} s</span>
+						<span className="mono">{running ? "streaming · " : ""}{(totalMs / 1000).toFixed(2)} s</span>
 					)}
 				</div>
 				{steps.length === 0 ? (
@@ -157,7 +163,12 @@ export function AgentBench({
 									<div className="trace-label">
 										{s.label}
 										{s.status === "blocked" && (
-											<span className="badge badge-guard">GUARDRAIL</span>
+											<span className="badge badge-bad">
+												{s.txHash ? "BLOCKED ON-CHAIN" : "BLOCKED IN PREFLIGHT"}
+											</span>
+										)}
+										{s.status === "ok" && s.txHash && (
+											<span className="badge badge-ok">SETTLED</span>
 										)}
 									</div>
 									{s.detail && <div className="trace-detail">{s.detail}</div>}
@@ -179,7 +190,7 @@ export function AgentBench({
 				)}
 			</div>
 
-			<h3 className="bench-sub-head">Scripted guardrail tests</h3>
+			<div className="eyebrow bench-sub-head">Scripted guardrail tests</div>
 			<p className="muted small bench-sub-note">
 				Fixed attacks with no AI involved, so the result is the same every time.
 			</p>

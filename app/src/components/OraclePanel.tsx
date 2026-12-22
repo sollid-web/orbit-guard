@@ -8,7 +8,7 @@ export function OraclePanel({ data, error, reflector }: { data?: OracleState; er
 	const fresh = data ? data.ageSeconds <= MAX_AGE_S : false
 	const spread = data?.poolPrice ? ((data.poolPrice - data.price) / data.price) * 100 : null
 	return (
-		<section className="panel">
+		<section className="panel panel-secondary">
 			<header className="panel-head">
 				<h2>Oracle telemetry</h2>
 				<a className="chip link" href={labContract(reflector)} target="_blank" rel="noreferrer">
@@ -23,7 +23,7 @@ export function OraclePanel({ data, error, reflector }: { data?: OracleState; er
 						<span className="big mono">{data ? `$${data.price.toFixed(5)}` : "…"}</span>
 						<span className="muted">XLM / USD</span>
 						{data?.changePct !== null && data?.changePct !== undefined && (
-							<span className={data.changePct >= 0 ? "ok-text" : "bad-text"}>
+							<span className={data.changePct >= 0 ? "up-text" : "down-text"}>
 								{data.changePct >= 0 ? "▲" : "▼"} {Math.abs(data.changePct).toFixed(3)}%
 							</span>
 						)}
@@ -32,7 +32,7 @@ export function OraclePanel({ data, error, reflector }: { data?: OracleState; er
 					<dl className="kv">
 						<dt>Freshness</dt>
 						<dd>
-							<span className={`badge ${fresh ? "badge-ok" : "badge-bad"}`}>{fresh ? "FRESH" : "STALE"}</span>{" "}
+							<span className={`badge ${fresh ? "badge-live" : "badge-bad"}`}>{fresh ? "FRESH" : "STALE"}</span>{" "}
 							<span className="mono">{data ? `${data.ageSeconds}s old` : "—"}</span>
 							<span className="muted"> · max {MAX_AGE_S}s (server) / 900s (contract)</span>
 						</dd>
@@ -42,7 +42,7 @@ export function OraclePanel({ data, error, reflector }: { data?: OracleState; er
 						<dd className="mono">
 							{data?.poolPrice ? `$${data.poolPrice.toFixed(5)}` : "—"}
 							{spread !== null && (
-								<span className={Math.abs(spread) <= 3 ? "ok-text" : "bad-text"}>
+								<span className={Math.abs(spread) <= 3 ? "live-text" : "bad-text"}>
 									{" "}
 									({spread >= 0 ? "+" : ""}
 									{spread.toFixed(2)}% vs oracle)
