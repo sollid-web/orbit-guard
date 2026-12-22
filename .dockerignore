@@ -1,0 +1,12 @@
+**/node_modules
+**/.env
+**/.env.*
+!.env.example
+.git
+target
+**/dist
+server/.data
+contracts
+**/test-results
+**/*.swp
+**/*.swo

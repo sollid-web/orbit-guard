@@ -551,6 +551,96 @@ p.notice {
 	margin: 0;
 }
 
+/* ---------------------------------------------------------------- hero + attack box */
+.hero {
+	margin: 8px 0 20px;
+	max-width: 68ch;
+}
+.hero h1 {
+	font-size: 30px;
+	line-height: 1.2;
+	margin-bottom: 8px;
+	text-wrap: balance;
+}
+.hero p {
+	color: var(--muted);
+	font-size: 15px;
+}
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.attack {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin-bottom: 14px;
+}
+.attack [aria-pressed="true"] {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+.attack-label {
+	font-weight: 600;
+}
+.attack textarea {
+	width: 100%;
+	resize: vertical;
+	background: var(--bg-2);
+	color: var(--text);
+	border: 1px solid var(--line-2);
+	border-radius: 10px;
+	padding: 12px;
+	font: 13px/1.55 var(--mono);
+}
+.attack-modes {
+	border: 0;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 10px;
+}
+.attack-modes label {
+	display: flex;
+	gap: 10px;
+	align-items: flex-start;
+	padding: 12px;
+	border: 1px solid var(--line-2);
+	border-radius: 10px;
+	cursor: pointer;
+}
+.attack-modes label.is-on {
+	border-color: var(--accent);
+}
+.attack-modes label > span {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.attack-modes input {
+	width: auto;
+	flex: none;
+	margin-top: 4px;
+	accent-color: var(--accent);
+}
+.attack-go .btn {
+	padding: 10px 18px;
+}
+.bench > .bench-primary {
+	width: 100%;
+}
+.bench-sub-head {
+	margin-top: 22px;
+}
+.bench-sub-note {
+	margin-bottom: 10px;
+}
+
 /* ---------------------------------------------------------------- bench */
 .bench-grid {
 	display: grid;
@@ -772,6 +862,9 @@ p.notice {
 	border-radius: 8px;
 	font-size: 12px;
 }
+.table-scroll {
+	overflow-x: auto;
+}
 .audit-table {
 	width: 100%;
 	border-collapse: collapse;
@@ -895,6 +988,7 @@ p.notice {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 	.bench-grid,
+	.attack-modes,
 	.policy-form {
 		grid-template-columns: 1fr;
 	}

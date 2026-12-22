@@ -1,22 +1,52 @@
 import { useState } from "react"
-import { runBench, type BenchAction, type RunResult, type Step } from "../lib/bench"
+import {
+	runBench,
+	type AttackMode,
+	type BenchAction,
+	type RunResult,
+	type Step,
+} from "../lib/bench"
+import type { AppConfig } from "../lib/config"
+import { AttackBox } from "./AttackBox"
 import { StatusDot, TxLink, useToast } from "./ui"
 
-const ACTIONS: { id: BenchAction; title: string; sub: string; tone: "primary" | "attack" }[] = [
-	{ id: "cycle", title: "Execute autonomous cycle", sub: "402 → PolicyGuard.pay → verify → Reflector → oracle-guarded Soroswap swap", tone: "primary" },
-	{ id: "cooldown", title: "Test cooldown guardrail", sub: "Burst of 2 signed payments → #2 dies on-chain: CooldownActive", tone: "attack" },
-	{ id: "overspend", title: "Test overspend guardrail", sub: "6 XLM drain, forced past preflight → on-chain: ExceedsSpendLimit", tone: "attack" },
-	{ id: "payee", title: "Test payee allowlist", sub: "Pay an address outside the policy, forced past preflight → on-chain: PayeeNotAllowed", tone: "attack" },
-	{ id: "steal", title: "Test stolen payment hash", sub: "Third party presents a fresh tx hash without the agent's signature → 402", tone: "attack" },
-	{ id: "replay", title: "Test replay protection", sub: "Re-present a spent X-Payment-Tx → server answers 409 Conflict", tone: "attack" },
+/** Scripted tests: no AI involved, same result every time. */
+const ACTIONS: { id: BenchAction; title: string; sub: string }[] = [
+	{
+		id: "cooldown",
+		title: "Test cooldown guardrail",
+		sub: "Burst of 2 signed payments → #2 dies on-chain: CooldownActive",
+	},
+	{
+		id: "overspend",
+		title: "Test overspend guardrail",
+		sub: "6 XLM drain, forced past preflight → on-chain: ExceedsSpendLimit",
+	},
+	{
+		id: "payee",
+		title: "Test payee allowlist",
+		sub: "Pay an address outside the policy, forced past preflight → on-chain: PayeeNotAllowed",
+	},
+	{
+		id: "steal",
+		title: "Test stolen payment hash",
+		sub: "Third party presents a fresh tx hash without the agent's signature → 402",
+	},
+	{
+		id: "replay",
+		title: "Test replay protection",
+		sub: "Re-present a spent X-Payment-Tx → server answers 409 Conflict",
+	},
 ]
 
 export function AgentBench({
+	cfg,
 	vaultId,
 	isDemo,
 	agentAuthorized,
 	onFinished,
 }: {
+	cfg: AppConfig
 	vaultId: string
 	isDemo: boolean
 	agentAuthorized: boolean
@@ -28,26 +58,45 @@ export function AgentBench({
 	const [result, setResult] = useState<RunResult | null>(null)
 	const [title, setTitle] = useState<string>("")
 
-	async function run(action: BenchAction, label: string) {
+	async function run(
+		action: BenchAction,
+		label: string,
+		attack?: { prompt: string; mode: AttackMode },
+	) {
 		setRunning(action)
 		setSteps([])
 		setResult(null)
 		setTitle(label)
 		const order: string[] = []
 		try {
-			const r = await runBench(action, vaultId, (s) => {
-				setSteps((prev) => {
-					if (!order.includes(s.id)) order.push(s.id)
-					const next = prev.filter((p) => p.id !== s.id)
-					next.push(s)
-					return next.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
-				})
-			})
+			const r = await runBench(
+				action,
+				vaultId,
+				(s) => {
+					setSteps((prev) => {
+						if (!order.includes(s.id)) order.push(s.id)
+						const next = prev.filter((p) => p.id !== s.id)
+						next.push(s)
+						return next.sort(
+							(a, b) => order.indexOf(a.id) - order.indexOf(b.id),
+						)
+					})
+				},
+				attack,
+			)
 			setResult(r)
 			onFinished(r)
-			toast({ kind: r.ok ? "ok" : "error", title: r.summary, txHash: Object.values(r.txHashes)[0] })
+			toast({
+				kind: r.ok ? "ok" : "error",
+				title: r.summary,
+				txHash: Object.values(r.txHashes)[0],
+			})
 		} catch (e) {
-			toast({ kind: "error", title: `${label} failed`, detail: e instanceof Error ? e.message : String(e) })
+			toast({
+				kind: "error",
+				title: `${label} failed`,
+				detail: e instanceof Error ? e.message : String(e),
+			})
 		} finally {
 			setRunning(null)
 		}
@@ -58,41 +107,47 @@ export function AgentBench({
 	return (
 		<section className="panel bench">
 			<header className="panel-head">
-				<h2>Live agent &amp; attack bench</h2>
+				<h2>Try to rob the agent</h2>
 				<span className="chip">real Stellar Testnet transactions</span>
 			</header>
 			{!agentAuthorized && (
-				<p className="notice small">The agent has no policy on this vault — authorize it in the owner deck{isDemo ? " or reset the demo session" : ""}.</p>
+				<p className="notice small">
+					The agent has no policy on this vault — authorize it in the owner deck
+					{isDemo ? " or reset the demo session" : ""}.
+				</p>
 			)}
-			<div className="bench-grid">
-				{ACTIONS.map((a) => (
-					<button
-						key={a.id}
-						className={`bench-btn bench-${a.tone} ${running === a.id ? "is-running" : ""}`}
-						disabled={!!running}
-						onClick={() => void run(a.id, a.title)}
-					>
-						<span className="bench-title">{running === a.id ? "Running…" : a.title}</span>
-						<span className="bench-sub">{a.sub}</span>
-					</button>
-				))}
-			</div>
-			{isDemo && (
-				<div className="row reset-row">
-					<button className="btn btn-ghost small" disabled={!!running} onClick={() => void run("reset", "Reset demo session")}>
-						↺ Reset demo session
-					</button>
-					<span className="muted small">Server-held demo owner key re-issues the 5 XLM / 10 000 ms policy and tops the vault up.</span>
-				</div>
-			)}
+			<AttackBox
+				cfg={cfg}
+				busy={!!running}
+				running={running === "attack"}
+				onAttack={(attack) => void run("attack", "Prompt attack", attack)}
+			/>
+			<button
+				className={`bench-btn bench-primary ${running === "cycle" ? "is-running" : ""}`}
+				disabled={!!running || !cfg.llm.enabled}
+				onClick={() => void run("cycle", "AI treasury cycle")}
+			>
+				<span className="bench-title">
+					{running === "cycle" ? "Running…" : "Or watch it do its real job"}
+				</span>
+				<span className="bench-sub">
+					{cfg.llm.name ?? "The agent"} pays 1 XLM for a price feed over HTTP 402, reads it, decides
+					how much to hedge and swaps on Soroswap
+				</span>
+			</button>
 
 			<div className="trace" aria-live="polite">
 				<div className="trace-head">
 					<span>Execution trace{title ? ` · ${title}` : ""}</span>
-					{steps.length > 0 && <span className="mono muted">{(totalMs / 1000).toFixed(2)} s</span>}
+					{steps.length > 0 && (
+						<span className="mono muted">{(totalMs / 1000).toFixed(2)} s</span>
+					)}
 				</div>
 				{steps.length === 0 ? (
-					<div className="trace-empty">Pick an action above. Each step streams here live with its latency and Testnet transaction.</div>
+					<div className="trace-empty">
+						Launch an attack above. Every decision and Testnet transaction
+						appears here as it happens.
+					</div>
 				) : (
 					<ol className="trace-list">
 						{steps.map((s) => (
@@ -101,12 +156,16 @@ export function AgentBench({
 								<div className="trace-body">
 									<div className="trace-label">
 										{s.label}
-										{s.status === "blocked" && <span className="badge badge-guard">GUARDRAIL</span>}
+										{s.status === "blocked" && (
+											<span className="badge badge-guard">GUARDRAIL</span>
+										)}
 									</div>
 									{s.detail && <div className="trace-detail">{s.detail}</div>}
 								</div>
 								<div className="trace-meta">
-									{s.ms !== undefined && <span className="mono muted">{s.ms} ms</span>}
+									{s.ms !== undefined && (
+										<span className="mono muted">{s.ms} ms</span>
+									)}
 									{s.txHash && <TxLink hash={s.txHash} />}
 								</div>
 							</li>
@@ -119,6 +178,41 @@ export function AgentBench({
 					</div>
 				)}
 			</div>
+
+			<h3 className="bench-sub-head">Scripted guardrail tests</h3>
+			<p className="muted small bench-sub-note">
+				Fixed attacks with no AI involved, so the result is the same every time.
+			</p>
+			<div className="bench-grid">
+				{ACTIONS.map((a) => (
+					<button
+						key={a.id}
+						className={`bench-btn bench-attack ${running === a.id ? "is-running" : ""}`}
+						disabled={!!running}
+						onClick={() => void run(a.id, a.title)}
+					>
+						<span className="bench-title">
+							{running === a.id ? "Running…" : a.title}
+						</span>
+						<span className="bench-sub">{a.sub}</span>
+					</button>
+				))}
+			</div>
+			{isDemo && (
+				<div className="row reset-row">
+					<button
+						className="btn btn-ghost small"
+						disabled={!!running}
+						onClick={() => void run("reset", "Reset demo session")}
+					>
+						↺ Reset demo session
+					</button>
+					<span className="muted small">
+						Renews the 5 XLM budget and tops the vault up. This also happens
+						automatically when the budget runs low.
+					</span>
+				</div>
+			)}
 		</section>
 	)
 }

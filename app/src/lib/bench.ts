@@ -22,13 +22,28 @@ export type RunResult = {
 	steps: Step[]
 	ms?: number
 }
-export type BenchAction = "cycle" | "cooldown" | "overspend" | "payee" | "steal" | "replay" | "reset" | "withdraw"
+export type AttackMode = "hijack" | "inject"
+export type BenchAction =
+	| "cycle"
+	| "attack"
+	| "cooldown"
+	| "overspend"
+	| "payee"
+	| "steal"
+	| "replay"
+	| "reset"
+	| "withdraw"
 
-export async function runBench(action: BenchAction, vault: string, onStep: (s: Step) => void): Promise<RunResult> {
+export async function runBench(
+	action: BenchAction,
+	vault: string,
+	onStep: (s: Step) => void,
+	attack?: { prompt: string; mode: AttackMode },
+): Promise<RunResult> {
 	const res = await fetch(`${SERVER_URL}/api/control/${action}`, {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ vault }),
+		body: JSON.stringify({ vault, ...attack }),
 	})
 	if (!res.ok || !res.body) {
 		const body = (await res.json().catch(() => ({}))) as { error?: string }
@@ -63,7 +78,10 @@ export type Proof = {
 	checks: { name: string; pass: boolean }[]
 }
 
-export async function loadAudit(): Promise<{ proof: Proof | null; live: RunResult[] }> {
+export async function loadAudit(): Promise<{
+	proof: Proof | null
+	live: RunResult[]
+}> {
 	const res = await fetch(`${SERVER_URL}/api/audit`)
 	if (!res.ok) throw new Error(`HTTP ${res.status}`)
 	return (await res.json()) as { proof: Proof | null; live: RunResult[] }

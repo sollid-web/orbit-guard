@@ -3,22 +3,18 @@
  * tx hashes) so the CLI, the e2e proof and the UI's execution trace all show
  * exactly the same thing.
  */
-import { Address, Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { Address, Keypair } from "@stellar/stellar-sdk";
 import {
   env,
   forceCall,
   payArgs,
   prepareCall,
-  QUOTE_TOKEN,
   read,
   requestSignal,
-  ROUTER,
   Sequencer,
   SimulationRejected,
   STROOPS,
   submit,
-  swapArgs,
-  TOKEN,
   xlm,
   type PaymentInstructions,
 } from "./stellar.js";
@@ -88,7 +84,7 @@ export async function getPolicy(vault: string): Promise<Policy | undefined> {
 }
 
 /** Wait (with a visible step) until `which` cooldown has elapsed. */
-async function awaitCooldown(vault: string, which: "pay" | "swap", emit: Emit) {
+export async function awaitCooldown(vault: string, which: "pay" | "swap", emit: Emit) {
   const p = await getPolicy(vault);
   if (!p) throw new Error("Agent is not authorized on this vault (owner must call set_policy)");
   const last = Number(which === "pay" ? p.last_payment_ms : p.last_swap_ms);
@@ -134,73 +130,24 @@ async function challenge(vault: string, emit: Emit) {
   });
 }
 
-// ------------------------------------------------------------------ cycle
+// ------------------------------------------------------------------ signal
 
-/**
- * Full autonomous cycle: 402 → PolicyGuard.pay → server verifies → fresh
- * Reflector signal → oracle-guarded Soroswap swap sized by the signal.
- */
-export async function runCycle(vault: string, emit: Emit): Promise<Outcome> {
-  const tx: Record<string, string> = {};
+/** Scripted purchase (no LLM): gives the replay test a spent payment to re-use. */
+export async function buySignal(vault: string, emit: Emit): Promise<string> {
   const { req, price } = await challenge(vault, emit);
-
-  const policy = await awaitCooldown(vault, "pay", emit);
-  const remaining = policy.max_spend - policy.spent;
-  if (remaining < price) {
-    emit({ id: "budget", label: "Check on-chain budget", status: "blocked", detail: `remaining ${xlm(remaining)} XLM < price — owner must reset the session` });
-    return { ok: false, summary: "Session budget exhausted", txHashes: tx };
-  }
-
+  await awaitCooldown(vault, "pay", emit);
   const seq = await Sequencer.load(AGENT);
   const paid = await step(emit, "pay", `PolicyGuard.pay(${xlm(price)} XLM) on Testnet`, async () => {
-    const t = await prepareCall(agentKp, seq, vault, "pay", payArgs(AGENT, req.payTo, price));
-    const r = await submit(t);
+    const r = await submit(await prepareCall(agentKp, seq, vault, "pay", payArgs(AGENT, req.payTo, price)));
     if (r.status !== "SUCCESS") throw new Error(`on-chain: ${r.error}`);
-    return { hash: r.hash, txHash: r.hash, detail: `ledger ${r.ledger} · session spent ${xlm(r.returnValue as bigint)} XLM` };
+    return { hash: r.hash, txHash: r.hash, detail: `ledger ${r.ledger}` };
   });
-  tx.payment = paid.hash;
-
-  const unlocked = await step(emit, "unlock", "Retry with X-Payment-Tx → server verifies on-chain", async () => {
+  await step(emit, "unlock", "Redeem the payment", async () => {
     const r = await requestSignal(vault, { txHash: paid.hash, signer: agentKp });
     if (r.status !== 200) throw new Error(`server answered ${r.status}: ${JSON.stringify(r.body)}`);
-    const d = r.body.data as Signal;
-    return { signal: d, txHash: paid.hash, data: d, detail: `XLM/USD $${d.price.toFixed(5)} · ${d.signal} · oracle age ${d.ageSeconds}s` };
+    return { detail: `HTTP ${r.status}` };
   });
-  const sig = unlocked.signal;
-
-  // Decision: hedge part of the treasury into USDC; size by the signal.
-  const size = sig.signal === "SELL" ? STROOPS : sig.signal === "HOLD" ? STROOPS / 2n : STROOPS / 4n;
-  const afterPay = remaining - price;
-  await step(emit, "decide", "Agent decision from oracle telemetry", async () => ({
-    detail:
-      afterPay >= size
-        ? `${sig.signal} (Δ ${sig.changePct?.toFixed(3) ?? "n/a"}%, σ1h ${sig.volatility1hPct?.toFixed(3) ?? "n/a"}%) → hedge ${xlm(size)} XLM into USDC`
-        : `budget left ${xlm(afterPay)} XLM < hedge size; skipping swap`,
-  }));
-  if (afterPay < size) return { ok: true, summary: "Signal unlocked; swap skipped (budget)", txHashes: tx, data: sig };
-
-  await awaitCooldown(vault, "swap", emit);
-  const quote = await step(emit, "quote", "Soroswap quote (router_get_amounts_out)", async () => {
-    const amounts = (await read(ROUTER, "router_get_amounts_out", [
-      nativeToScVal(size, { type: "i128" }),
-      xdr.ScVal.scvVec([new Address(TOKEN).toScVal(), new Address(QUOTE_TOKEN).toScVal()]),
-    ], AGENT)) as bigint[];
-    const out = amounts[amounts.length - 1];
-    const poolPx = Number(out) / Number(size);
-    const dev = ((poolPx - sig.price) / sig.price) * 100;
-    return { out, detail: `${xlm(size)} XLM → ${xlm(out)} USDC · pool $${poolPx.toFixed(5)} vs oracle (${dev >= 0 ? "+" : ""}${dev.toFixed(2)}%)` };
-  });
-
-  const swapped = await step(emit, "swap", "PolicyGuard.swap → Soroswap (oracle-floored on-chain)", async () => {
-    const minOut = (quote.out * 98n) / 100n; // agent's own 2 % floor; contract adds the oracle floor
-    const t = await prepareCall(agentKp, seq, vault, "swap", swapArgs(AGENT, size, minOut));
-    const r = await submit(t);
-    if (r.status !== "SUCCESS") throw new Error(`on-chain: ${r.error}`);
-    return { hash: r.hash, txHash: r.hash, detail: `received ${xlm(r.returnValue as bigint)} USDC into the vault · ledger ${r.ledger}` };
-  });
-  tx.swap = swapped.hash;
-
-  return { ok: true, summary: "Autonomous cycle complete", txHashes: tx, data: sig };
+  return paid.hash;
 }
 
 export type Signal = {
@@ -208,7 +155,7 @@ export type Signal = {
   price: number;
   changePct: number | null;
   volatility1hPct: number | null;
-  signal: "BUY" | "SELL" | "HOLD";
+  rangePct: number;
   ageSeconds: number;
   series: { t: number; p: number }[];
 };

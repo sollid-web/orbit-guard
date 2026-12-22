@@ -1,14 +1,13 @@
 {
-  "name": "@stellar-scaffold/ui-e2e",
+  "name": "@orbitguard/e2e",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Playwright e2e UI tests",
+  "description": "Playwright tests for the Control Center",
   "scripts": {
     "test": "playwright test"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
-    "@stellar/stellar-sdk": "^16.4.1"
+    "@playwright/test": "^1.66.0"
   }
 }

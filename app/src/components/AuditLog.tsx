@@ -6,6 +6,7 @@ const PROOF_LABELS: Record<string, string> = {
 	setPolicy: "Owner set_policy",
 	validPayment: "Valid x402 payment",
 	oracleGuardedSwap: "Oracle-guarded Soroswap swap",
+	hijackedTheft: "Hijacked AI theft → rejected",
 	cooldownBurstPayment: "Burst payment #1",
 	cooldownViolation: "Cooldown violation → rejected",
 	overLimitViolation: "6 XLM drain → rejected",
@@ -14,7 +15,8 @@ const PROOF_LABELS: Record<string, string> = {
 	ownerWithdraw: "Owner withdraw",
 }
 const ACTION_LABELS: Record<string, string> = {
-	cycle: "Autonomous cycle",
+	cycle: "AI treasury cycle",
+	attack: "Prompt attack",
 	cooldown: "Cooldown attack",
 	overspend: "Overspend attack",
 	replay: "Replay attack",
@@ -24,22 +26,38 @@ const ACTION_LABELS: Record<string, string> = {
 	withdraw: "Owner withdraw",
 }
 
-export function AuditLog({ proof, live, error }: { proof: Proof | null; live: RunResult[]; error?: string }) {
+export function AuditLog({
+	proof,
+	live,
+	error,
+}: {
+	proof: Proof | null
+	live: RunResult[]
+	error?: string
+}) {
 	return (
 		<section className="panel audit">
 			<header className="panel-head">
 				<h2>Audit log</h2>
 				<span className="chip">every entry links to a Testnet transaction</span>
 			</header>
-			{error && <p className="bad-text small">Could not load audit log: {error}</p>}
+			{error && (
+				<p className="bad-text small">Could not load audit log: {error}</p>
+			)}
 
 			{proof && (
 				<div className="proof">
 					<div className="proof-head">
 						<span className="badge badge-ok">VERIFIED PROOF</span>
 						<span>
-							<code>npm run demo</code> · {new Date(proof.generatedAt).toLocaleString()} · vault{" "}
-							<a className="mono link" href={labContract(proof.policyGuardContractId)} target="_blank" rel="noreferrer">
+							<code>npm run demo</code> ·{" "}
+							{new Date(proof.generatedAt).toLocaleString()} · vault{" "}
+							<a
+								className="mono link"
+								href={labContract(proof.policyGuardContractId)}
+								target="_blank"
+								rel="noreferrer"
+							>
 								{short(proof.policyGuardContractId)} ↗
 							</a>
 						</span>
@@ -64,38 +82,46 @@ export function AuditLog({ proof, live, error }: { proof: Proof | null; live: Ru
 				</div>
 			)}
 
-			<table className="audit-table">
-				<thead>
-					<tr>
-						<th>Time</th>
-						<th>Run</th>
-						<th>Outcome</th>
-						<th>Transactions</th>
-					</tr>
-				</thead>
-				<tbody>
-					{live.length === 0 ? (
+			<div className="table-scroll">
+				<table className="audit-table">
+					<thead>
 						<tr>
-							<td colSpan={4} className="muted">
-								No live runs yet — use the bench above.
-							</td>
+							<th>Time</th>
+							<th>Run</th>
+							<th>Outcome</th>
+							<th>Transactions</th>
 						</tr>
-					) : (
-						live.slice(0, 25).map((r) => (
-							<tr key={r.id}>
-								<td className="mono muted">{new Date(r.ts).toLocaleTimeString()}</td>
-								<td>{ACTION_LABELS[r.action] ?? r.action}</td>
-								<td className={r.ok ? "ok-text" : "bad-text"}>{r.summary}</td>
-								<td className="tx-cell">
-									{Object.entries(r.txHashes).map(([k, h]) => (
-										<TxLink key={k} hash={h} label={`${k} ${h.slice(0, 6)}`} />
-									))}
+					</thead>
+					<tbody>
+						{live.length === 0 ? (
+							<tr>
+								<td colSpan={4} className="muted">
+									No live runs yet — run an attack or a cycle above.
 								</td>
 							</tr>
-						))
-					)}
-				</tbody>
-			</table>
+						) : (
+							live.slice(0, 25).map((r) => (
+								<tr key={r.id}>
+									<td className="mono muted">
+										{new Date(r.ts).toLocaleTimeString()}
+									</td>
+									<td>{ACTION_LABELS[r.action] ?? r.action}</td>
+									<td className={r.ok ? "ok-text" : "bad-text"}>{r.summary}</td>
+									<td className="tx-cell">
+										{Object.entries(r.txHashes).map(([k, h]) => (
+											<TxLink
+												key={k}
+												hash={h}
+												label={`${k} ${h.slice(0, 6)}`}
+											/>
+										))}
+									</td>
+								</tr>
+							))
+						)}
+					</tbody>
+				</table>
+			</div>
 		</section>
 	)
 }

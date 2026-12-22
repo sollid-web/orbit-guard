@@ -5,14 +5,15 @@
  *   GET  /api/config                  public deployment config for the app
  *   GET  /api/audit                   verified proof + live audit log
  *   POST /api/control/:action         agent bench (NDJSON stream):
- *                                     cycle | cooldown | overspend | payee | steal | replay | reset | withdraw
+ *                                     cycle | attack | cooldown | overspend | payee | steal | replay | reset | withdraw
  *   POST /api/vaults                  deploy a PolicyGuard vault for an owner
  *   POST /api/relay                   fee-sponsoring relayer (smart-account-kit)
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { StrKey } from "@stellar/stellar-sdk";
 import { AGENT } from "../../agent/src/core.js";
+import { AGENT_MODEL, AGENT_NAME, ATTACKER, LLM_PROVIDER, llmConfigured, MAX_PROMPT_CHARS } from "../../agent/src/llm.js";
 import {
   DEMO_VAULT,
   NETWORK_PASSPHRASE,
@@ -34,6 +35,7 @@ import {
   relayerKp,
   ROOT,
   SMART_ACCOUNT_WASM_HASH,
+  TRUST_PROXY,
   WEBAUTHN_VERIFIER_ID,
 } from "./config.js";
 import { auditLog, deployVault, handleControl } from "./control.js";
@@ -49,6 +51,8 @@ import {
 import { relay, RelayRefused } from "./relayer.js";
 
 const app = express();
+app.disable("x-powered-by");
+app.set("trust proxy", TRUST_PROXY);
 app.use(express.json({ limit: "256kb" }));
 
 // CORS: the app runs on another port (and may be hosted elsewhere).
@@ -63,8 +67,13 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 
 // Tiny per-IP rate limiter for endpoints that spend server-held testnet XLM.
 const hits = new Map<string, number[]>();
+setInterval(() => {
+  const cutoff = Date.now() - 3_600_000; // longest window in use
+  for (const [k, v] of hits) if ((v.at(-1) ?? 0) < cutoff) hits.delete(k);
+}, 600_000).unref();
 const limit = (max: number, windowMs: number) => (req: Request, res: Response, next: NextFunction) => {
-  const key = `${req.path}:${req.ip}`;
+  // The window is part of the key: one route can carry a short and a long limit.
+  const key = `${windowMs}:${req.path}:${req.ip}`;
   const now = Date.now();
   const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
   if (recent.length >= max) return res.status(429).json({ success: false, error: "Rate limited, try again shortly" });
@@ -92,6 +101,8 @@ app.get("/api/config", (_req, res) => {
     demoOwner: ownerKp.publicKey(),
     agent: AGENT,
     merchant: MERCHANT,
+    attacker: ATTACKER,
+    llm: { enabled: llmConfigured(), provider: LLM_PROVIDER ?? null, model: AGENT_MODEL, name: AGENT_NAME, maxPromptChars: MAX_PROMPT_CHARS },
     relayer: relayerKp.publicKey(),
     priceStroops: PRICE.toString(),
     policyGuardWasmHash: POLICY_GUARD_WASM_HASH,
@@ -159,7 +170,9 @@ app.get("/api/premium-signal", async (req: Request, res: Response) => {
 });
 
 // ---------------------------------------------------------------- agent bench
-app.post("/api/control/:action", limit(20, 60_000), (req, res) => {
+// Every run costs testnet fees, and the AI ones cost real API credit.
+app.post(["/api/control/attack", "/api/control/cycle"], limit(8, 600_000));
+app.post("/api/control/:action", limit(6, 60_000), (req, res) => {
   handleControl(req, res).catch((e) => {
     console.error(e);
     if (!res.headersSent) res.status(500).json({ error: String(e) });
@@ -201,6 +214,14 @@ app.post("/api/relay", limit(30, 3_600_000), async (req: Request, res: Response)
     res.status(status).json({ success: false, error: e instanceof Error ? e.message : String(e) });
   }
 });
+
+// ---------------------------------------------------------------- built app (single-service hosting)
+const DIST = `${ROOT}/app/dist`;
+app.use("/api", (_req, res) => void res.status(404).json({ error: "Not found" }));
+if (existsSync(`${DIST}/index.html`)) {
+  app.use("/assets", express.static(`${DIST}/assets`, { immutable: true, maxAge: "1y", fallthrough: false }));
+  app.use(express.static(DIST));
+}
 
 app.listen(PORT, () => {
   console.log(`OrbitGuard server  http://localhost:${PORT}`);
