@@ -20,12 +20,12 @@ export function StateStrip({
 
 	return (
 		<section className="strip" aria-label="Live on-chain vault state">
-			<div className="tile">
+			<div className="tile tile-hero">
 				<div className="tile-label">Vault XLM</div>
 				<div className="tile-value">{fmtXlm(state?.xlm)}</div>
 				<div className="tile-sub">native SAC balance</div>
 			</div>
-			<div className="tile">
+			<div className="tile tile-hero">
 				<div className="tile-label">Vault USDC</div>
 				<div className="tile-value">{fmtXlm(state?.usdc, 4)}</div>
 				<div className="tile-sub">Soroswap hedge proceeds</div>
@@ -52,7 +52,7 @@ export function StateStrip({
 			</div>
 			<div className="tile">
 				<div className="tile-label">Agent authority</div>
-				<div className={`tile-value tile-value-sm ${p ? "ok-text" : "bad-text"}`}>{state ? (p ? "AUTHORIZED" : "REVOKED") : "—"}</div>
+				<div className={`tile-value tile-value-sm ${p ? "live-text" : "bad-text"}`}>{state ? (p ? "AUTHORIZED" : "REVOKED") : "—"}</div>
 				<div className="tile-sub">
 					owner {state ? <Addr value={state.owner} you={ownerAddress === state.owner} /> : "—"}
 				</div>

@@ -99,7 +99,7 @@ export function StatusDot({ status }: { status: StepStatus | "idle" }) {
 
 export function Countdown({ lastMs, cooldownMs }: { lastMs: bigint; cooldownMs: bigint }) {
 	const now = useNow()
-	if (lastMs === 0n) return <span className="ready">READY · never used</span>
+	if (lastMs === 0n) return <span className="ready">READY<span className="ready-note"> · never used</span></span>
 	const readyAt = Number(lastMs) + Number(cooldownMs)
 	const left = readyAt - now
 	const pct = Math.min(100, Math.max(0, 100 - (left / Math.max(1, Number(cooldownMs))) * 100))

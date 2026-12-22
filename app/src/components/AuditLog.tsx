@@ -14,6 +14,8 @@ const PROOF_LABELS: Record<string, string> = {
 	stolenHashPayment: "Payment a thief tried to redeem",
 	ownerWithdraw: "Owner withdraw",
 }
+/** Proof transactions that the contract rejected on purpose. */
+const REJECTED = new Set(["hijackedTheft", "cooldownViolation", "overLimitViolation", "payeeViolation"])
 const ACTION_LABELS: Record<string, string> = {
 	cycle: "AI treasury cycle",
 	attack: "Prompt attack",
@@ -38,8 +40,11 @@ export function AuditLog({
 	return (
 		<section className="panel audit">
 			<header className="panel-head">
-				<h2>Audit log</h2>
-				<span className="chip">every entry links to a Testnet transaction</span>
+				<div>
+					<div className="eyebrow">Audit log</div>
+					<h2>Verified on Stellar Testnet</h2>
+				</div>
+				<span className="chip">every entry links to a transaction</span>
 			</header>
 			{error && (
 				<p className="bad-text small">Could not load audit log: {error}</p>
@@ -49,6 +54,7 @@ export function AuditLog({
 				<div className="proof">
 					<div className="proof-head">
 						<span className="badge badge-ok">VERIFIED PROOF</span>
+						<span className="mono">{proof.checks.filter((c) => c.pass).length}/{proof.checks.length} checks</span>
 						<span>
 							<code>npm run demo</code> ·{" "}
 							{new Date(proof.generatedAt).toLocaleString()} · vault{" "}
@@ -64,8 +70,9 @@ export function AuditLog({
 					</div>
 					<ul className="proof-checks">
 						{proof.checks.map((c) => (
-							<li key={c.name} className={c.pass ? "ok-text" : "bad-text"}>
-								{c.pass ? "✓" : "✗"} {c.name}
+							<li key={c.name}>
+								<span className={`badge ${c.pass ? "badge-ok" : "badge-bad"}`}>{c.pass ? "PASS" : "FAIL"}</span>
+								<span>{c.name}</span>
 							</li>
 						))}
 					</ul>
@@ -74,7 +81,10 @@ export function AuditLog({
 							.filter((e): e is [string, string] => !!e[1])
 							.map(([k, h]) => (
 								<div key={k} className="proof-tx">
-									<span className="muted">{PROOF_LABELS[k] ?? k}</span>
+									<span className={`badge ${REJECTED.has(k) ? "badge-bad" : "badge-ok"}`}>
+										{REJECTED.has(k) ? "REJECTED" : "SETTLED"}
+									</span>
+									<span className="proof-tx-label">{PROOF_LABELS[k] ?? k}</span>
 									<TxLink hash={h} />
 								</div>
 							))}
@@ -100,13 +110,18 @@ export function AuditLog({
 								</td>
 							</tr>
 						) : (
-							live.slice(0, 25).map((r) => (
+							live.slice(0, 10).map((r) => (
 								<tr key={r.id}>
 									<td className="mono muted">
 										{new Date(r.ts).toLocaleTimeString()}
 									</td>
 									<td>{ACTION_LABELS[r.action] ?? r.action}</td>
-									<td className={r.ok ? "ok-text" : "bad-text"}>{r.summary}</td>
+									<td>
+										<span className="outcome">
+											<span className={`badge ${r.ok ? "badge-ok" : "badge-bad"}`}>{r.ok ? "OK" : "FAIL"}</span>
+											{r.summary}
+										</span>
+									</td>
 									<td className="tx-cell">
 										{Object.entries(r.txHashes).map(([k, h]) => (
 											<TxLink

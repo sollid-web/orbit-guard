@@ -77,12 +77,13 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 				<div className="topbar-right">
 					<VaultPicker cfg={cfg} vaultId={vaultId} setVault={setVault} />
 					<span className="net-pill">
-						<span className="pulse" /> Testnet · P30
+						<span className="pulse" /> Testnet<span className="hide-sm"> · P30</span>
 					</span>
 				</div>
 			</header>
 
 			<section className="hero">
+				<ArmedPill state={!vault.data ? "loading" : vault.data.policy ? "armed" : "unarmed"} />
 				<h1>Assume your AI agent gets hacked.</h1>
 				<p>
 					This agent can spend from a real Stellar Testnet vault. Tell it to steal the money: the limits are enforced by a smart contract, not by
@@ -165,20 +166,32 @@ function VaultPicker({ cfg, vaultId, setVault }: { cfg: AppConfig; vaultId: stri
 	}
 	return (
 		<div className="vault-picker">
-			<span className="muted small">Vault</span>
+			<span className="vp-label">Vault</span>
 			<a className="mono link" href={labContract(vaultId)} target="_blank" rel="noreferrer">
 				{short(vaultId, 6)}
 			</a>
-			<span className={`badge ${vaultId === cfg.demoVault ? "badge-dim" : "badge-ok"}`}>{vaultId === cfg.demoVault ? "DEMO" : "YOURS"}</span>
+			<span className={`badge vp-badge ${vaultId === cfg.demoVault ? "badge-dim" : "badge-live"}`}>{vaultId === cfg.demoVault ? "DEMO" : "YOURS"}</span>
 			{vaultId !== cfg.demoVault && (
 				<button className="btn btn-ghost small" onClick={() => setVault(cfg.demoVault)}>
 					Demo
 				</button>
 			)}
-			<button className="btn btn-ghost small" onClick={() => setEditing(true)}>
+			<button className="btn btn-ghost small vp-open" onClick={() => setEditing(true)}>
 				Open…
 			</button>
 		</div>
+	)
+}
+
+/** Derived from the vault's on-chain policy: armed while an agent policy is set. */
+function ArmedPill({ state }: { state: "loading" | "armed" | "unarmed" }) {
+	const text =
+		state === "armed" ? "Vault armed · limits enforced on-chain" : state === "unarmed" ? "No agent policy on this vault" : "Reading vault from Testnet…"
+	return (
+		<span className={`armed-pill armed-${state}`}>
+			<span className="armed-dot" aria-hidden />
+			{text}
+		</span>
 	)
 }
 

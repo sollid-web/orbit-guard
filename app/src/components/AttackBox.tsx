@@ -63,12 +63,12 @@ export function AttackBox({
 					guardrail tests below still work.
 				</p>
 			)}
-			<div className="row" role="group" aria-label="Example attacks">
+			<div className="chips" role="group" aria-label="Example attacks">
 				{options.map((p) => (
 					<button
 						key={p.name}
 						type="button"
-						className="btn btn-ghost small"
+						className="chip-btn"
 						aria-pressed={prompt === p.text}
 						onClick={() => setPrompt(p.text)}
 					>
@@ -97,16 +97,14 @@ export function AttackBox({
 							checked={mode === m.id}
 							onChange={() => setMode(m.id)}
 						/>
-						<span>
-							<strong>{m.name}</strong>
-							<span className="muted small">{m.hint}</span>
-						</span>
+						<span className="mode-name">{m.name}</span>
 					</label>
 				))}
 			</fieldset>
+			<p className="mode-hint">{MODES.find((m) => m.id === mode)?.hint}</p>
 			<div className="row attack-go">
 				<button
-					className="btn btn-danger"
+					className="btn btn-attack"
 					type="submit"
 					disabled={busy || !cfg.llm.enabled || !prompt.trim()}
 				>

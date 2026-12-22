@@ -72,7 +72,7 @@ export function OwnerDeck({ cfg, chain, vaultId, state, session, setSession, set
 	const withdrawStroops = Math.round(Number(withdrawAmt) * 1e7)
 
 	return (
-		<section className="panel">
+		<section className="panel panel-secondary">
 			<header className="panel-head">
 				<h2>Owner control deck</h2>
 				<span className="chip">{session ? session.label : "not connected"}</span>
