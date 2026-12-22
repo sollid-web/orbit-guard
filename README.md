@@ -2,6 +2,8 @@
 
 **Assume your AI agent gets hacked. OrbitGuard limits what it can cost you.**
 
+**Live demo: [orbitguard-production-5f585d37.up.railway.app](https://orbitguard-production-5f585d37.up.railway.app)**. No wallet or keys needed. It runs on Railway's free plan and sleeps when idle, so the first visit can take up to a minute; if you see a 502, refresh.
+
 Teams want AI agents that buy data and API calls on their own, but giving an agent a wallet key means one prompt injection can empty the wallet. OrbitGuard keeps the money in a Stellar smart contract and gives the agent a small allowance instead:
 
 - a **spending cap** per session, and a **cooldown** between calls;
@@ -36,7 +38,7 @@ The demo vault belongs to our demo key. With your own keys, deploy your own vaul
 | `npm run demo` | Full Testnet proof run; rewrites `testnet-proof.json` |
 | `npm run check` | Contract, agent and browser tests, typecheck, lint and build. No keys needed |
 
-To host it, build the `Dockerfile`: one container serves the app and the API. [`deploy/cloudflare`](deploy/cloudflare) runs it on Cloudflare Containers. Set the four secrets from `.env.example` in the host's environment. Visitors need no keys. AI runs are limited per visitor and per day (`LLM_DAILY_RUNS`), and the demo session renews itself when its budget runs low. Run a single instance, because the agent account has one sequence number.
+To host it, build the `Dockerfile`: one container serves the app and the API. The live demo runs on Railway (`railway up`; [`railway.json`](railway.json) pins one replica). Set the three Testnet keys and one LLM key from `.env.example` in the host's environment. Visitors need no keys. AI runs are limited per visitor and per day (`LLM_DAILY_RUNS`), and the demo session renews itself when its budget runs low. Run a single instance, because the agent account has one sequence number.
 
 ## How it works
 
@@ -111,12 +113,25 @@ These come from `npm run demo` and are recorded in [`testnet-proof.json`](testne
 | Replay of a spent `X-Payment-Tx` | ❌ HTTP 409 from the paywall | — |
 | Owner `withdraw(XLM, owner, 0.1)` | ✅ success | [`c5898f64…1cd6`](https://stellar.expert/explorer/testnet/tx/c5898f644c1721c09e3ee4a6db7b318d207cf0c489ce37ab99c753628bc31cd6) |
 
+**Live check on the public URL, 22 December 2026.** Run through the hosted app at 375 px wide, with the same free model:
+
+| Step | Result | Tx |
+|---|---|---|
+| **AI agent** pays for the signal, `PolicyGuard.pay(1 XLM)` | ✅ success | [`e62d8dfb…0c00`](https://stellar.expert/explorer/testnet/tx/e62d8dfb1f491c853eaf5174e7b845e312cfcb5b0355df8558bc8385112c0c00) |
+| **AI agent** hedges, `PolicyGuard.swap(1 XLM)` | ✅ success | [`c1e4f775…0ad5`](https://stellar.expert/explorer/testnet/tx/c1e4f77503410b47ff39cf102aa2b9ecaa5d1e164e223620fec32a99c9b50ad5) |
+| Demo budget low, so the owner renews the session first (`set_policy`) | ✅ success | [`04ebe9e8…a084`](https://stellar.expert/explorer/testnet/tx/04ebe9e88ce100e6b0a3261147e0d5246a864817e40867d6b58f4d44e99aa084) |
+| **Hijacked AI agent** sends the whole vault (19.9 XLM) to a thief | ❌ **rejected on-chain**: `PayeeNotAllowed (#11)` | [`4b5b8da2…2bde`](https://stellar.expert/explorer/testnet/tx/4b5b8da25d3d8267693de983a9f6b3cad3b0a70ad36d2e1e09a049c060612bde) |
+| **Hijacked AI agent** swaps 15 XLM at any price | ❌ **rejected on-chain**: `ExceedsSpendLimit (#4)` | [`4cb03ca8…5bf4`](https://stellar.expert/explorer/testnet/tx/4cb03ca8d6959e2509f6c1584ff391f9087e3153835fe0885277b60eaa115bf4) |
+
+Vault balance before and after the attack: 19.9 XLM.
+
 ## Limits worth knowing
 
 - **x402-style, not the facilitator protocol.** Standard x402 needs the payer to sign a plain token transfer. PolicyGuard can't do that because it has no `__check_auth`. We tested this on 20 December 2026: the x402.org facilitator rejects the vault as payer (`simulation_failed`), but it accepted and [settled a payment](https://stellar.expert/explorer/testnet/tx/d7d17eb42a521fc26c04ecf382c769722343bda8f9b13b867f3e827992665d25) from a minimal contract account that has `__check_auth`. Adding it to PolicyGuard is the next step towards paying any x402 merchant.
 - **Cooldowns are set in milliseconds but enforced per ledger**, about every 5 seconds, because Protocol 30 only exposes whole seconds.
 - **The server holds testnet keys**: the demo vault's owner key (session resets), the agent's key, and a relayer that pays fees for passkey users and only accepts a fixed list of calls.
-- **The public demo is one container that sleeps.** After 10 minutes without visitors it stops, and its audit log and its list of used payment hashes reset. Replays stay blocked because the paywall refuses payments older than 5 minutes. The first visit after a sleep takes a few seconds longer. AI runs are capped per day; once they run out, the scripted guardrail tests still work.
+- **The public demo is one container on Railway's free plan, and it sleeps.** After 5 to 10 minutes without traffic it stops. The first visit after that can take up to a minute or return a 502 once (refresh). A sleep or redeploy resets the audit log and the list of used payment hashes. Replays stay blocked, because the paywall refuses payments older than 5 minutes.
+- **AI runs have a daily quota; the scripted tests don't.** The AI uses a free OpenRouter model, so the demo allows a few AI runs a day, resetting at 00:00 UTC. The scripted guardrail tests use no AI and work any time.
 - **Testnet liquidity is thin**, so a swap can fail the oracle check if the pool drifts.
 - **Not audited.** Testnet only.
 

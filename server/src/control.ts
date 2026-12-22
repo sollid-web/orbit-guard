@@ -201,7 +201,7 @@ export async function handleControl(req: Request, res: Response) {
     return res.status(400).json({ error: "vault is not a PolicyGuard v3 contract" });
   }
 
-  if (usesLlm && !takeLlmRun()) return res.status(429).json({ error: "Today's AI runs are used up. The scripted guardrail tests still work." });
+  if (usesLlm && !takeLlmRun()) return res.status(429).json({ error: "Today's AI runs are used up. They reset at 00:00 UTC; the scripted guardrail tests below work any time." });
 
   res.setHeader("Content-Type", "application/x-ndjson");
   res.setHeader("Cache-Control", "no-cache, no-transform");
