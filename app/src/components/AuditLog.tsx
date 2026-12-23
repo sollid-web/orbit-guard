@@ -40,11 +40,8 @@ export function AuditLog({
 	return (
 		<section className="panel audit">
 			<header className="panel-head">
-				<div>
-					<div className="eyebrow">Audit log</div>
-					<h2>Verified on Stellar Testnet</h2>
-				</div>
-				<span className="chip">every entry links to a transaction</span>
+				<h2>Full test run</h2>
+				<span className="chip">Every transaction is public</span>
 			</header>
 			{error && (
 				<p className="bad-text small">Could not load audit log: {error}</p>
@@ -92,6 +89,7 @@ export function AuditLog({
 				</div>
 			)}
 
+			<h2 className="audit-live-head">Live runs on this server</h2>
 			<div className="table-scroll">
 				<table className="audit-table">
 					<thead>
@@ -106,13 +104,13 @@ export function AuditLog({
 						{live.length === 0 ? (
 							<tr>
 								<td colSpan={4} className="muted">
-									No live runs yet — run an attack or a cycle above.
+									No runs since the server last restarted. Start one in the Demo tab.
 								</td>
 							</tr>
 						) : (
 							live.slice(0, 10).map((r) => (
 								<tr key={r.id}>
-									<td className="mono muted">
+									<td className="mono muted cell-time">
 										{new Date(r.ts).toLocaleTimeString()}
 									</td>
 									<td>{ACTION_LABELS[r.action] ?? r.action}</td>
