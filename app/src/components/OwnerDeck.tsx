@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react"
 import { explainError, type Chain, type VaultState } from "../lib/chain"
 import { fmtXlm, type AppConfig } from "../lib/config"
-import type { OwnerMethod, OwnerSession } from "../lib/owner"
+import  { type OwnerMethod } from "../lib/owner"
+import  { type Connection } from "../lib/useConnect"
+import { ConnectOptions } from "./ConnectOptions"
 
 // Wallet + passkey kits are heavy; load them only when the owner deck needs them.
 const owner = () => import("../lib/owner")
@@ -12,13 +14,13 @@ type Props = {
 	chain: Chain
 	vaultId: string
 	state?: VaultState
-	session: OwnerSession | null
-	setSession: (s: OwnerSession | null) => void
+	connection: Connection
 	setVault: (id: string) => void
 	refresh: () => void
 }
 
-export function OwnerDeck({ cfg, chain, vaultId, state, session, setSession, setVault, refresh }: Props) {
+export function OwnerDeck({ cfg, chain, vaultId, state, connection, setVault, refresh }: Props) {
+	const { session, connecting, connect, disconnect } = connection
 	const toast = useToast()
 	const [busy, setBusy] = useState<string | null>(null)
 	const [maxSpend, setMaxSpend] = useState("5")
@@ -37,16 +39,6 @@ export function OwnerDeck({ cfg, chain, vaultId, state, session, setSession, set
 	}, [vaultId, policy === null])
 
 	const balance = usePoll(session ? () => chain.accountXlm(session.address) : null, 10_000, [session?.address])
-
-	// Silent passkey restore on load.
-	useEffect(() => {
-		if (session) return
-		owner()
-			.then((m) => m.signInPasskey(cfg, false))
-			.then((s) => s && setSession(s))
-			.catch(() => {})
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [])
 
 	async function act<T>(key: string, title: string, fn: () => Promise<T>, txOf?: (r: T) => string | undefined) {
 		setBusy(key)
@@ -79,58 +71,7 @@ export function OwnerDeck({ cfg, chain, vaultId, state, session, setSession, set
 			</header>
 
 			{!session ? (
-				<div className="connect-grid">
-					<div className="connect-card">
-						<h3>Browser wallet</h3>
-						<p className="muted">Freighter / Varial, xBull, Albedo, Lobstr… via Stellar Wallets Kit. You pay your own fees.</p>
-						<button
-							className="btn btn-primary"
-							disabled={!!busy}
-							onClick={() =>
-								act("connect", "Wallet connected", async () => {
-									const s = await (await owner()).connectWallet(cfg, chain)
-									setSession(s)
-									return s
-								})
-							}
-						>
-							{busy === "connect" ? "Connecting…" : "Connect wallet"}
-						</button>
-					</div>
-					<div className="connect-card">
-						<h3>Passkey smart account</h3>
-						<p className="muted">Seedless. A WebAuthn passkey controls an OpenZeppelin smart account; the OrbitGuard relayer sponsors fees.</p>
-						<div className="row">
-							<button
-								className="btn btn-primary"
-								disabled={!!busy}
-								onClick={() =>
-									act("passkey-new", "Passkey smart account deployed", async () => {
-										const s = await (await owner()).createPasskey(cfg)
-										setSession(s)
-										return s
-									})
-								}
-							>
-								{busy === "passkey-new" ? "Creating…" : "Create passkey"}
-							</button>
-							<button
-								className="btn"
-								disabled={!!busy}
-								onClick={() =>
-									act("passkey-in", "Signed in with passkey", async () => {
-										const s = await (await owner()).signInPasskey(cfg, true)
-										if (!s) throw new Error("No smart account found for that passkey")
-										setSession(s)
-										return s
-									})
-								}
-							>
-								Sign in
-							</button>
-						</div>
-					</div>
-				</div>
+				<ConnectOptions connecting={connecting} onPick={(kind) => void connect(kind)} />
 			) : (
 				<>
 					<div className="identity">
@@ -154,10 +95,7 @@ export function OwnerDeck({ cfg, chain, vaultId, state, session, setSession, set
 							)}
 							<button
 								className="btn btn-ghost"
-								onClick={() => {
-									void session.disconnect()
-									setSession(null)
-								}}
+								onClick={disconnect}
 							>
 								Disconnect
 							</button>

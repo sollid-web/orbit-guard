@@ -26,8 +26,12 @@ own origin, because the server also serves the app. `PUBLIC_SERVER_URL` override
   deposits XLM, plus `friendbot` and `deployVault` (`POST /api/vaults`).
 - `src/lib/bench.ts` — `POST /api/control/:action` NDJSON stream reader and
   `GET /api/audit`.
-- `src/components/` — `StateStrip` (5 s poll), `OraclePanel`, `OwnerDeck`,
-  `AttackBox` (prompt attacks), `AgentBench`, `AuditLog`, shared `ui.tsx` (polling hook, toasts, links,
+- `src/lib/useTab.ts` — the four views (`#demo`, `#guards`, `#vault`, `#proof`); the URL
+  hash is the only state. `useBench.ts` holds the one agent run every view shares,
+  `useConnect.ts` the owner session. Demo and Vault stay mounted when hidden (typed input).
+- `src/components/` — `StateStrip` (5 s poll), `OraclePanel`, `OwnerDeck`, `ConnectOptions`
+  (header sheet), `AttackBox` (prompt attacks), `AgentBench` (attack console, scripted tests),
+  `Trace`, `CircuitBoard`, `AuditLog`, shared `ui.tsx` (polling hook, toasts, links,
   countdown, sparkline).
 - `src/styles.css` — the whole theme (dark, CSS variables, no CSS framework).
 

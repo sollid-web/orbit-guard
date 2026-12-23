@@ -58,9 +58,9 @@ export function AttackBox({
 			}}
 		>
 			{!cfg.llm.enabled && (
-				<p className="notice small">
+				<p className="notice">
 					The AI agent is switched off on this server (no API key). The scripted
-					guardrail tests below still work.
+					tests in the <a className="link" href="#guards">Guards tab</a> still work.
 				</p>
 			)}
 			<div className="chips" role="group" aria-label="Example attacks">

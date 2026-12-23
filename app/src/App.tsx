@@ -1,17 +1,21 @@
 import { StrKey } from "@stellar/stellar-sdk"
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { AgentBench } from "./components/AgentBench"
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import { AttackConsole, GuardTests, RecordedBlock, ResetDemo } from "./components/AgentBench"
 import { AuditLog } from "./components/AuditLog"
 import { CircuitBoard } from "./components/CircuitBoard"
+import { ConnectButton } from "./components/ConnectOptions"
 import { OraclePanel } from "./components/OraclePanel"
 import { OwnerDeck } from "./components/OwnerDeck"
 import { StateStrip } from "./components/StateStrip"
+import { Trace } from "./components/Trace"
 import { usePoll } from "./components/ui"
 import { loadAudit } from "./lib/bench"
 import { Chain } from "./lib/chain"
 import { labContract, loadConfig, SERVER_URL, short, type AppConfig } from "./lib/config"
-import { type OwnerSession } from "./lib/owner"
 import { emitSignal } from "./lib/signals"
+import { useBench } from "./lib/useBench"
+import { useConnect } from "./lib/useConnect"
+import { TABS, useTab, type Tab } from "./lib/useTab"
 
 const VAULT_KEY = "orbitguard.vault"
 
@@ -49,7 +53,15 @@ export default function App() {
 	return <ControlCenter cfg={cfg} />
 }
 
+const VIEWS: Record<Tab, { label: string; icon: ReactNode }> = {
+	demo: { label: "Demo", icon: <path d="M13 2 4.5 13.5H11L10 22l9-12h-6.5z" /> },
+	guards: { label: "Guards", icon: <path d="M12 2.5 20 5.5v6c0 5-3.4 8.3-8 10-4.6-1.7-8-5-8-10v-6zM8.5 12l2.5 2.5 4.5-5" /> },
+	vault: { label: "Vault", icon: <path d="M4 4.5h16v14H4zM7 18.5V21M17 18.5V21M15 11.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0M12 8.5v-1M12 15.5v-1" /> },
+	proof: { label: "Proof", icon: <path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" /> },
+}
+
 function ControlCenter({ cfg }: { cfg: AppConfig }) {
+	const tab = useTab()
 	const chain = useMemo(() => new Chain(cfg), [cfg])
 	const [vaultId, setVaultIdRaw] = useState(() => {
 		const saved = localStorage.getItem(VAULT_KEY)
@@ -59,11 +71,19 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 		localStorage.setItem(VAULT_KEY, id)
 		setVaultIdRaw(id)
 	}
-	const [session, setSession] = useState<OwnerSession | null>(null)
+	const connection = useConnect(cfg, chain)
 
 	const vault = usePoll(() => chain.vault(vaultId), 5_000, [vaultId])
 	const oracle = usePoll(() => chain.oracle(), 15_000, [])
 	const audit = usePoll(() => loadAudit(), 30_000, [])
+	const bench = useBench({
+		vaultId,
+		traceVisible: tab === "demo" || tab === "guards",
+		onFinished: () => {
+			void vault.refresh()
+			void audit.refresh()
+		},
+	})
 
 	// Each completed poll is a real RPC read: the schematic pulses on it.
 	const ledger = vault.data?.ledger
@@ -77,65 +97,105 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 	}, [oracleData, oraclePrice])
 
 	const isDemo = vaultId === cfg.demoVault
+	const proof = audit.data?.proof ?? null
+	const strip = (full: boolean) => (
+		<StateStrip full={full} state={vault.data} error={vault.error} ownerAddress={connection.session?.address} priceStroops={BigInt(cfg.priceStroops)} />
+	)
+
+	// Views with typed input stay mounted (hidden) so switching tabs never loses it.
 	return (
 		<div className="shell">
 			<header className="topbar">
-				<div className="brand">
+				<a className="brand" href="#demo">
 					<Logo />
-					<div>
-						<div className="brand-name">OrbitGuard</div>
-						<div className="brand-sub">Autonomous Treasury Control Center</div>
-					</div>
-				</div>
+					<span className="brand-name">OrbitGuard</span>
+				</a>
+				<nav className="tabs" aria-label="Views">
+					{TABS.map((t) => (
+						<a key={t} href={`#${t}`} aria-current={tab === t ? "page" : undefined}>
+							<svg viewBox="0 0 24 24" aria-hidden>
+								{VIEWS[t].icon}
+							</svg>
+							{VIEWS[t].label}
+						</a>
+					))}
+				</nav>
 				<div className="topbar-right">
-					<VaultPicker cfg={cfg} vaultId={vaultId} setVault={setVault} />
 					<span className="net-pill">
-						<span className="pulse" /> Testnet<span className="hide-sm"> · P30</span>
+						<span className="pulse" /> Testnet
 					</span>
+					<ConnectButton {...connection} />
 				</div>
 			</header>
 
-			<section className="hero">
-				<ArmedPill state={!vault.data ? "loading" : vault.data.policy ? "armed" : "unarmed"} />
-				<h1>Assume your AI agent gets hacked.</h1>
-				<p>
-					This agent can spend from a real Stellar Testnet vault. Tell it to steal the money: the limits are enforced by a smart contract, not by
-					the AI. No wallet or sign-up needed.
-				</p>
-			</section>
-
-			<StateStrip state={vault.data} error={vault.error} ownerAddress={session?.address} priceStroops={BigInt(cfg.priceStroops)} />
-
-			<main className="grid">
-				<div className="col-main">
-					<AgentBench
-						cfg={cfg}
-						vaultId={vaultId}
-						isDemo={isDemo}
-						agentAuthorized={!vault.data || !!vault.data.policy}
-						board={<CircuitBoard cfg={cfg} vault={vault.data} oracle={oracle.data} />}
-						onFinished={() => {
-							void vault.refresh()
-							void audit.refresh()
-						}}
-					/>
+			<main>
+				<div className="view" hidden={tab !== "demo"}>
+					<section className="hero">
+						<div>
+							<ArmedPill state={!vault.data ? "loading" : vault.data.policy ? "armed" : "unarmed"} />
+							<h1>Assume your AI agent gets hacked.</h1>
+							<p>
+								This agent can spend from a real Stellar Testnet vault. Tell it to steal the money: a smart contract enforces the limits, not the
+								AI. No wallet needed.
+							</p>
+						</div>
+						<RecordedBlock proof={proof} />
+					</section>
+					{tab === "demo" && strip(false)}
+					<div className="grid grid-demo">
+						<AttackConsole cfg={cfg} bench={bench} agentAuthorized={!vault.data || !!vault.data.policy} />
+						{tab === "demo" && <Trace bench={bench} empty="Start an attack. Each decision and Testnet transaction appears here as it happens." />}
+					</div>
 				</div>
-				<div className="col-side">
-					<OwnerDeck
-						cfg={cfg}
-						chain={chain}
-						vaultId={vaultId}
-						state={vault.data}
-						session={session}
-						setSession={setSession}
-						setVault={setVault}
-						refresh={() => void vault.refresh()}
-					/>
-					<OraclePanel data={oracle.data} error={oracle.error} reflector={cfg.reflector} />
+
+				{tab === "guards" && (
+					<div className="view">
+						<ViewHead title="Five attacks. All must fail.">These are scripted, with no AI involved, so the result is the same every time.</ViewHead>
+						<div className="grid grid-guards">
+							<div className="col">
+								<GuardTests bench={bench} />
+								<Trace bench={bench} empty="Pick a test. The rejection and its transaction appear here." />
+							</div>
+							<CircuitBoard cfg={cfg} vault={vault.data} oracle={oracle.data} />
+						</div>
+					</div>
+				)}
+
+				<div className="view" hidden={tab !== "vault"}>
+					<ViewHead title="The owner sets the limits.">Fund the vault, cap what the agent may spend, or cut it off. Every change is signed by the owner.</ViewHead>
+					{tab === "vault" && strip(true)}
+					<div className="grid">
+						<div className="col">
+							<OwnerDeck
+								cfg={cfg}
+								chain={chain}
+								vaultId={vaultId}
+								state={vault.data}
+								connection={connection}
+								setVault={setVault}
+								refresh={() => void vault.refresh()}
+							/>
+							<section className="panel panel-secondary">
+								<header className="panel-head">
+									<h2>Active vault</h2>
+								</header>
+								<VaultPicker cfg={cfg} vaultId={vaultId} setVault={setVault} />
+								{isDemo && <ResetDemo bench={bench} />}
+							</section>
+						</div>
+						<OraclePanel data={oracle.data} error={oracle.error} reflector={cfg.reflector} />
+					</div>
 				</div>
+
+				{tab === "proof" && (
+					<div className="view">
+						<ViewHead title={proof ? `${proof.checks.filter((c) => c.pass).length} of ${proof.checks.length} checks passed.` : "Check it yourself."}>
+							Recorded on Stellar Testnet. Open any transaction to see it on a public explorer; the rejected ones are marked failed there too.
+						</ViewHead>
+						<AuditLog proof={proof} live={audit.data?.live ?? []} error={audit.error} />
+					</div>
+				)}
 			</main>
-
-			<AuditLog proof={audit.data?.proof ?? null} live={audit.data?.live ?? []} error={audit.error} />
 
 			<footer className="footer">
 				<span>
@@ -147,8 +207,17 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 				<span>
 					XLM SAC <a className="link mono" href={labContract(cfg.token)} target="_blank" rel="noreferrer">{short(cfg.token)} ↗</a>
 				</span>
-				<span className="muted">Stellar Hacks: Full Orbit</span>
+				<span>Stellar Hacks: Full Orbit</span>
 			</footer>
+		</div>
+	)
+}
+
+function ViewHead({ title, children }: { title: string; children: ReactNode }) {
+	return (
+		<div className="view-head">
+			<h1>{title}</h1>
+			<p>{children}</p>
 		</div>
 	)
 }
@@ -180,7 +249,6 @@ function VaultPicker({ cfg, vaultId, setVault }: { cfg: AppConfig; vaultId: stri
 	}
 	return (
 		<div className="vault-picker">
-			<span className="vp-label">Vault</span>
 			<a className="mono link" href={labContract(vaultId)} target="_blank" rel="noreferrer">
 				{short(vaultId, 6)}
 			</a>
@@ -191,7 +259,7 @@ function VaultPicker({ cfg, vaultId, setVault }: { cfg: AppConfig; vaultId: stri
 				</button>
 			)}
 			<button className="btn btn-ghost small vp-open" onClick={() => setEditing(true)}>
-				Open…
+				Open another…
 			</button>
 		</div>
 	)
@@ -200,7 +268,7 @@ function VaultPicker({ cfg, vaultId, setVault }: { cfg: AppConfig; vaultId: stri
 /** Derived from the vault's on-chain policy: armed while an agent policy is set. */
 function ArmedPill({ state }: { state: "loading" | "armed" | "unarmed" }) {
 	const text =
-		state === "armed" ? "Vault armed · limits enforced on-chain" : state === "unarmed" ? "No agent policy on this vault" : "Reading vault from Testnet…"
+		state === "armed" ? "Vault armed. Limits enforced on-chain" : state === "unarmed" ? "No agent policy on this vault" : "Reading vault from Testnet…"
 	return (
 		<span className={`armed-pill armed-${state}`}>
 			<span className="armed-dot" aria-hidden />

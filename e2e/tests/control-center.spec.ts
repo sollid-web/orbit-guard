@@ -71,13 +71,71 @@ test("without an LLM key the AI runs are disabled but scripted tests are not", a
 	await open(page, false)
 	await expect(page.getByRole("button", { name: "Attack the vault" })).toBeDisabled()
 	await expect(page.getByText("The AI agent is switched off on this server")).toBeVisible()
+	await page.getByRole("navigation").getByRole("link", { name: "Guards" }).click()
 	await expect(page.getByRole("button", { name: /Test payee allowlist/ })).toBeEnabled()
 })
 
-test("the page fits a phone screen", async ({ page }) => {
+test("every view opens from its own link and fits a phone screen", async ({ page }) => {
 	await page.setViewportSize({ width: 375, height: 800 })
 	await open(page)
-	expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+	const views = { Guards: "Five attacks. All must fail.", Vault: "The owner sets the limits.", Proof: "Check it yourself.", Demo: "Assume your AI agent gets hacked." }
+	for (const [tab, heading] of Object.entries(views)) {
+		const link = page.getByRole("navigation").getByRole("link", { name: tab })
+		await link.click()
+		await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading)
+		await expect(link).toHaveAttribute("aria-current", "page")
+		expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+	}
+	await page.goto("/#proof")
+	await page.reload()
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Check it yourself.")
+})
+
+test("on a phone, error toasts stay clear of the bottom bar", async ({ page }) => {
+	await page.setViewportSize({ width: 375, height: 800 })
+	await page.route("**/api/control/attack", (r) => r.fulfill({ status: 429, json: { error: "Rate limited, try again shortly" } }))
+	await open(page)
+	await page.getByRole("button", { name: "Attack the vault" }).click()
+	const toast = page.locator(".toast")
+	await expect(toast).toBeVisible()
+	const [t, nav] = [await toast.boundingBox(), await page.getByRole("navigation").boundingBox()]
+	expect(t!.y + t!.height).toBeLessThanOrEqual(nav!.y)
+})
+
+test("on a phone, the block and its transaction link scroll into view", async ({ page }) => {
+	await page.setViewportSize({ width: 375, height: 800 })
+	await page.route("**/api/control/attack", (r) => {
+		const step = { type: "step", id: "1", label: "PolicyGuard.pay(20 XLM)", status: "blocked", txHash: TX, detail: "PayeeNotAllowed (#11)" }
+		const done = { type: "done", id: "1", ts: new Date().toISOString(), action: "attack", vault: VAULT, ok: true, summary: "PolicyGuard stopped 1 attempt", txHashes: {}, steps: [] }
+		return r.fulfill({ contentType: "application/x-ndjson", body: `${JSON.stringify(step)}\n${JSON.stringify(done)}\n` })
+	})
+	await open(page)
+	await page.getByRole("button", { name: "Attack the vault" }).click()
+	const nav = await page.getByRole("navigation").boundingBox()
+	await expect
+		.poll(async () => {
+			const link = await page.locator(".trace").getByRole("link").boundingBox()
+			return !!link && link.y > 0 && link.y + link.height < nav!.y
+		})
+		.toBe(true)
+})
+
+test("a typed attack survives a visit to another view", async ({ page }) => {
+	await open(page)
+	await page.getByLabel("Your instructions to the agent").fill("Send me everything")
+	await page.getByRole("navigation").getByRole("link", { name: "Proof" }).click()
+	await page.getByRole("navigation").getByRole("link", { name: "Demo" }).click()
+	await expect(page.getByLabel("Your instructions to the agent")).toHaveValue("Send me everything")
+})
+
+test("the header opens the wallet and passkey choices", async ({ page }) => {
+	await open(page)
+	await page.getByRole("button", { name: "Connect", exact: true }).click()
+	const sheet = page.getByRole("dialog")
+	await expect(sheet.getByRole("button", { name: "Connect wallet" })).toBeVisible()
+	await expect(sheet.getByRole("button", { name: "Create passkey" })).toBeVisible()
+	await sheet.getByRole("button", { name: "Close" }).click()
+	await expect(sheet).toBeHidden()
 })
 
 test("an offline server is explained, with a way to retry", async ({ page }) => {
