@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import {
 	runBench,
 	type AttackMode,
@@ -6,7 +6,8 @@ import {
 	type RunResult,
 	type Step,
 } from "../lib/bench"
-import type { AppConfig } from "../lib/config"
+import { type AppConfig } from "../lib/config"
+import { emitSignal } from "../lib/signals"
 import { AttackBox } from "./AttackBox"
 import { StatusDot, TxLink, useToast } from "./ui"
 
@@ -45,12 +46,15 @@ export function AgentBench({
 	isDemo,
 	agentAuthorized,
 	onFinished,
+	board,
 }: {
 	cfg: AppConfig
 	vaultId: string
 	isDemo: boolean
 	agentAuthorized: boolean
 	onFinished: (r: RunResult) => void
+	/** Live schematic shown between the console and the trace. */
+	board?: ReactNode
 }) {
 	const toast = useToast()
 	const [running, setRunning] = useState<BenchAction | null>(null)
@@ -73,6 +77,7 @@ export function AgentBench({
 				action,
 				vaultId,
 				(s) => {
+					emitSignal({ type: "step", step: s })
 					setSteps((prev) => {
 						if (!order.includes(s.id)) order.push(s.id)
 						const next = prev.filter((p) => p.id !== s.id)
@@ -138,6 +143,8 @@ export function AgentBench({
 					how much to hedge and swaps on Soroswap
 				</span>
 			</button>
+
+			{board}
 
 			<div className="trace" aria-live="polite">
 				<div className="trace-head">
