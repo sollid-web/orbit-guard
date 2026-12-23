@@ -1552,53 +1552,69 @@ p.notice {
 	width: 100%;
 	height: auto;
 	font-family: var(--mono);
+	text-rendering: geometricPrecision;
+	background: radial-gradient(120% 90% at 50% 40%, #0b1626 0%, #05080f 70%);
 }
-.grid-line {
-	stroke: rgba(255, 255, 255, 0.025);
+.floor-edge {
+	stroke: rgba(0, 229, 255, 0.14);
 	stroke-width: 1;
 }
+.grid-line {
+	stroke: rgba(120, 190, 255, 0.035);
+	stroke-width: 1;
+}
+.socket {
+	fill: rgba(0, 229, 255, 0.03);
+	stroke: rgba(0, 229, 255, 0.12);
+	stroke-width: 1;
+	transition: stroke 0.25s;
+}
+.socket.is-live {
+	stroke: rgba(255, 199, 0, 0.55);
+}
+.socket.is-bad {
+	stroke: rgba(244, 63, 94, 0.6);
+}
+/* traces */
 .trace-path {
 	fill: none;
-	stroke: var(--slate);
-	stroke-width: 1.5;
-	stroke-linejoin: miter;
+	stroke: #2b4a5e;
+	stroke-width: 2.5;
+	stroke-linejoin: round;
+	stroke-linecap: round;
 	transition: stroke 0.25s;
 }
 .trace-halo {
 	fill: none;
-	stroke: transparent;
-	stroke-width: 5;
-	transition: stroke 0.25s;
+	stroke-width: 6;
+	stroke-linecap: round;
 }
 .via {
-	fill: #07090d;
-	stroke: var(--slate);
-	stroke-width: 1.4;
+	fill: #05080f;
+	stroke: #2b4a5e;
+	stroke-width: 1.6;
 }
 .pad {
-	fill: var(--slate);
+	fill: #2b4a5e;
 }
-/* layer tints: inactive layers stay muted slate / cyan */
 .ly-2 .trace-path,
 .ly-4 .trace-path,
 .ly-6 .trace-path,
-.ly-8 .trace-path {
-	stroke: #2f5763;
-}
+.ly-8 .trace-path,
 .ly-2 .via,
 .ly-4 .via,
 .ly-6 .via,
 .ly-8 .via {
-	stroke: #2f5763;
+	stroke: #1f5866;
 }
 .ly-2 .pad,
 .ly-4 .pad,
 .ly-6 .pad,
 .ly-8 .pad {
-	fill: #2f5763;
+	fill: #1f5866;
 }
 .ly-7 .trace-path {
-	stroke-dasharray: 4 3;
+	stroke-dasharray: 5 4;
 }
 .trace-g.is-live .trace-path,
 .trace-g.is-live .via {
@@ -1608,7 +1624,14 @@ p.notice {
 	fill: var(--live);
 }
 .trace-g.is-live .trace-halo {
-	stroke: rgba(255, 199, 0, 0.14);
+	stroke: rgba(255, 199, 0, 0.32);
+}
+.trace-g.is-live.ly-2 .trace-path,
+.trace-g.is-live.ly-2 .via {
+	stroke: #3ee8ff;
+}
+.trace-g.is-live.ly-2 .trace-halo {
+	stroke: rgba(0, 229, 255, 0.3);
 }
 .trace-g.is-bad .trace-path,
 .trace-g.is-bad .via {
@@ -1618,43 +1641,162 @@ p.notice {
 	fill: var(--bad);
 }
 .trace-g.is-bad .trace-halo {
-	stroke: rgba(244, 63, 94, 0.16);
+	stroke: rgba(244, 63, 94, 0.35);
 }
-.chip-body {
-	fill: #0e1118;
-	stroke: rgba(255, 255, 255, 0.16);
+/* guard barrier around POLICYGUARD */
+.barrier-fill {
+	fill: rgba(0, 229, 255, 0.035);
+	transition: fill 0.15s;
+}
+.barrier-fill.is-hit {
+	fill: rgba(244, 63, 94, 0.14);
+}
+.barrier {
+	fill: none;
+	stroke: rgba(0, 229, 255, 0.4);
+	stroke-width: 1.2;
+	transition:
+		stroke 0.15s,
+		stroke-width 0.15s;
+}
+.barrier.is-hit {
+	stroke: #ff4d6d;
+	stroke-width: 3;
+}
+/* POLICYGUARD platform */
+.plate {
+	fill: #0a1524;
+	stroke: rgba(255, 199, 0, 0.35);
 	stroke-width: 1;
 }
-.chip-vault .chip-body {
-	stroke: rgba(255, 199, 0, 0.55);
+.plate-1 {
+	stroke: rgba(0, 229, 255, 0.4);
 }
-.chip-name {
-	fill: #e6eaf0;
-	font: 700 10.5px var(--mono);
-	letter-spacing: 0.08em;
+.plate-2 {
+	stroke: rgba(255, 199, 0, 0.8);
+	stroke-width: 1.4;
 }
-.chip-vault .chip-name {
+/* glass node cards */
+.node-depth {
+	fill: #03060b;
+	opacity: 0.85;
+}
+.node-face {
+	stroke-width: 1;
+	transition: stroke-width 0.2s;
+}
+.node.is-live .node-face {
+	stroke: var(--live);
+	stroke-width: 1.4;
+}
+.node.is-bad .node-face {
+	stroke: var(--bad);
+	stroke-width: 1.4;
+}
+.node-sheen {
+	stroke: rgba(255, 255, 255, 0.28);
+	stroke-width: 1;
+}
+.node-name {
+	fill: #f2f6fb;
+	font: 700 12.5px var(--mono);
+	letter-spacing: 0.06em;
+}
+.node-vault .node-name {
+	fill: var(--live);
+	font-size: 14.5px;
+	letter-spacing: 0.04em;
+}
+.ic {
+	fill: none;
+	stroke: #8fe6f5;
+	stroke-width: 1.4;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.ic .ic-dot {
+	fill: #7fdcef;
+	stroke: none;
+}
+.ic .ic-dim {
+	stroke-opacity: 0.4;
+}
+.ic .ic-gold {
+	stroke: var(--live);
+}
+.ic .ic-fill-gold {
+	fill: var(--live);
+	stroke: none;
+}
+.node-vault .ic {
+	stroke: #ffd84d;
+}
+.status-dot {
+	fill: #33404d;
+}
+.status-dot.is-on {
+	fill: var(--ok);
+	stroke: rgba(52, 211, 153, 0.35);
+	stroke-width: 3;
+}
+.node.is-live .status-dot.is-on,
+.node.is-bad .status-dot.is-on {
+	animation: dot-pulse 0.9s ease-in-out infinite;
+}
+.node.is-bad .status-dot {
+	fill: var(--bad);
+}
+@keyframes dot-pulse {
+	50% {
+		opacity: 0.35;
+	}
+}
+.seg {
+	fill: rgba(255, 255, 255, 0.08);
+}
+.seg.is-on {
 	fill: var(--live);
 }
-.chip-val {
-	fill: var(--muted);
-	font: 500 9.5px var(--mono);
+.badge-pill {
+	fill: rgba(52, 211, 153, 0.14);
+	stroke: rgba(52, 211, 153, 0.55);
+	stroke-width: 1;
+}
+.badge-text {
+	fill: #9af5d2;
+	font: 700 10.5px var(--mono);
+	text-anchor: middle;
 	font-variant-numeric: tabular-nums;
 }
+/* packets */
+.packet-trail {
+	fill: none;
+	stroke: var(--live);
+	stroke-width: 3;
+	stroke-linecap: round;
+}
 .packet-core {
-	fill: #fff4c2;
+	fill: #fff8d6;
 	stroke: var(--live);
 	stroke-width: 1.5;
 }
 .packet-halo {
-	fill: rgba(255, 199, 0, 0.18);
+	fill: rgba(255, 199, 0, 0.4);
+}
+.packet.is-bad .packet-trail {
+	stroke: #ff4d6d;
 }
 .packet.is-bad .packet-core {
-	fill: #ffd1d9;
+	fill: #ffe0e6;
 	stroke: var(--bad);
 }
 .packet.is-bad .packet-halo {
-	fill: rgba(244, 63, 94, 0.2);
+	fill: rgba(244, 63, 94, 0.45);
+}
+@media (prefers-reduced-motion: reduce) {
+	.status-dot {
+		animation: none !important;
+	}
 }
 .circuit-log {
 	padding: 7px 12px;
