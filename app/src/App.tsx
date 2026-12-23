@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
 import { StrKey } from "@stellar/stellar-sdk"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { AgentBench } from "./components/AgentBench"
 import { AuditLog } from "./components/AuditLog"
+import { CircuitBoard } from "./components/CircuitBoard"
 import { OraclePanel } from "./components/OraclePanel"
 import { OwnerDeck } from "./components/OwnerDeck"
 import { StateStrip } from "./components/StateStrip"
@@ -9,7 +10,8 @@ import { usePoll } from "./components/ui"
 import { loadAudit } from "./lib/bench"
 import { Chain } from "./lib/chain"
 import { labContract, loadConfig, SERVER_URL, short, type AppConfig } from "./lib/config"
-import type { OwnerSession } from "./lib/owner"
+import { type OwnerSession } from "./lib/owner"
+import { emitSignal } from "./lib/signals"
 
 const VAULT_KEY = "orbitguard.vault"
 
@@ -63,6 +65,17 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 	const oracle = usePoll(() => chain.oracle(), 15_000, [])
 	const audit = usePoll(() => loadAudit(), 30_000, [])
 
+	// Each completed poll is a real RPC read: the schematic pulses on it.
+	const ledger = vault.data?.ledger
+	useEffect(() => {
+		if (ledger) emitSignal({ type: "poll", what: "vault", ledger })
+	}, [ledger])
+	const oraclePrice = oracle.data?.price
+	const oracleData = oracle.data
+	useEffect(() => {
+		if (oracleData && oraclePrice) emitSignal({ type: "poll", what: "oracle", price: oraclePrice })
+	}, [oracleData, oraclePrice])
+
 	const isDemo = vaultId === cfg.demoVault
 	return (
 		<div className="shell">
@@ -100,6 +113,7 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 						vaultId={vaultId}
 						isDemo={isDemo}
 						agentAuthorized={!vault.data || !!vault.data.policy}
+						board={<CircuitBoard cfg={cfg} vault={vault.data} oracle={oracle.data} />}
 						onFinished={() => {
 							void vault.refresh()
 							void audit.refresh()
