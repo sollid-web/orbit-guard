@@ -145,3 +145,60 @@ test("an offline server is explained, with a way to retry", async ({ page }) => 
 	await expect(page.getByRole("heading", { name: "OrbitGuard server is offline" })).toBeVisible()
 	await expect(page.getByRole("button", { name: "Retry" })).toBeVisible()
 })
+
+test("the proof scorecard shows every recorded check and transaction, including failures", async ({ page }) => {
+	await open(page)
+	const hash = (n: number) => String(n).repeat(64)
+	const proof = {
+		generatedAt: "2026-12-21T00:38:59.067Z",
+		policyGuardContractId: VAULT,
+		checks: [
+			{ name: "Hijacked test-model tries to steal the vault: rejected on-chain", pass: true },
+			{ name: "Rapid 2nd payment rejected on-chain (CooldownActive)", pass: false },
+			{ name: "A check added later", pass: true },
+		],
+		transactions: { hijackedTheft: hash(1), cooldownViolation: hash(2), cooldownBurstPayment: hash(3), addedLater: hash(4) },
+	}
+	await page.route("**/api/audit", (r) => r.fulfill({ json: { proof, live: [] } }))
+	await page.goto("/#proof")
+	await page.reload()
+	const tile = (name: string) => page.locator(".score-tile", { hasText: name })
+	await expect(tile("Hijacked AI")).toContainText("Blocked")
+	await expect(tile("Rapid fire")).toContainText("Failed")
+	await expect(page.getByText("A check added later")).toBeVisible()
+	for (const h of Object.values(proof.transactions)) await expect(page.locator(`.proof a[href$="${h}"]`)).toHaveCount(1)
+})
+
+test("repeated live runs share a row, and an attack that failed reads as blocked", async ({ page }) => {
+	await open(page)
+	const run = (n: number, action: string, summary: string) => ({ id: String(n), ts: `2026-12-21T00:0${n}:00.000Z`, action, vault: VAULT, ok: true, summary, txHashes: { payment: String(n).repeat(64) }, steps: [] })
+	const live = [run(3, "cooldown", "Cooldown enforced"), run(2, "cooldown", "Cooldown enforced"), run(1, "reset", "Session reset")]
+	await page.route("**/api/audit", (r) => r.fulfill({ json: { proof: null, live } }))
+	await page.goto("/#proof")
+	await page.reload()
+	const rows = page.locator(".audit-table tbody tr")
+	await expect(rows).toHaveCount(2)
+	await expect(rows.first()).toContainText("×2")
+	await expect(rows.first()).toContainText("Blocked")
+	await expect(rows.last()).toContainText("Done")
+	await rows.first().getByText("1 earlier run").click()
+	for (const r of live) await expect(page.locator(`.audit-table a[href$="${r.txHashes.payment}"]`)).toBeVisible()
+})
+
+test("on a phone, the bottom bar stays pinned and never covers the end of a page", async ({ page }) => {
+	await page.setViewportSize({ width: 360, height: 740 })
+	await open(page)
+	await expect(page.locator(".net-pill")).toBeHidden()
+	for (const tab of ["demo", "guards", "vault", "proof"]) {
+		await page.goto(`/#${tab}`)
+		for (const end of [false, true]) {
+			await page.evaluate((e) => scrollTo(0, e ? document.documentElement.scrollHeight : 0), end)
+			const nav = (await page.getByRole("navigation").boundingBox())!
+			expect(Math.round(nav.y + nav.height)).toBe(740)
+			if (end) {
+				const last = (await page.locator(".footer").boundingBox())!
+				expect(last.y + last.height).toBeLessThanOrEqual(nav.y)
+			}
+		}
+	}
+})

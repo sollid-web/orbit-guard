@@ -31,9 +31,11 @@ own origin, because the server also serves the app. `PUBLIC_SERVER_URL` override
   `useConnect.ts` the owner session. Demo and Vault stay mounted when hidden (typed input).
 - `src/components/` — `StateStrip` (5 s poll), `OraclePanel`, `OwnerDeck`, `ConnectOptions`
   (header sheet), `AttackBox` (prompt attacks), `AgentBench` (attack console, scripted tests),
-  `Trace`, `CircuitBoard`, `AuditLog`, shared `ui.tsx` (polling hook, toasts, links,
+  `Trace`, `PolicyFlow` (how the contract checks a request), `GuardArt` (one picture per attack), `PolicyCard` (owner limits form), `CircuitBoard`, `AuditLog`, shared `ui.tsx` (polling hook, toasts, links,
   countdown, sparkline).
 - `src/styles.css` — the whole theme (dark, CSS variables, no CSS framework).
+  Fonts: Sora (`--display`, headings and big numbers), Figtree (`--sans`, everything else),
+  JetBrains Mono (`--mono`, only addresses, hashes and error codes; numbers use `.num`).
 
 Rules: verify Stellar SDK / kit signatures against `node_modules/**/*.d.ts`
 (SDK 17 XDR uses plain properties); never put secrets in the app — anything

@@ -1,6 +1,6 @@
 import type { VaultState } from "../lib/chain"
 import { fmtXlm } from "../lib/config"
-import { Addr, Countdown } from "./ui"
+import { Addr, Countdown, StatusPill } from "./ui"
 
 export function StateStrip({
 	state,
@@ -53,11 +53,13 @@ export function StateStrip({
 					<div className="tile">
 						<div className="tile-label">Swap cooldown</div>
 						<div className="tile-value tile-value-sm">{p ? <Countdown lastMs={p.last_swap_ms} cooldownMs={p.cooldown_ms} /> : "—"}</div>
-						<div className="tile-sub">separate from payments</div>
+						<div className="tile-sub">its own timer</div>
 					</div>
 					<div className="tile">
 						<div className="tile-label">Agent authority</div>
-						<div className={`tile-value tile-value-sm ${p ? "live-text" : "bad-text"}`}>{state ? (p ? "AUTHORIZED" : "REVOKED") : "—"}</div>
+						<div className="tile-value tile-value-sm">
+							<StatusPill variant={!state ? "pending" : p ? "approved" : "blocked"}>{!state ? "Reading" : p ? "Authorized" : "Revoked"}</StatusPill>
+						</div>
 						<div className="tile-sub">
 							owner {state ? <Addr value={state.owner} you={ownerAddress === state.owner} /> : "—"}
 						</div>
@@ -70,7 +72,7 @@ export function StateStrip({
 				) : (
 					<span>
 						<span className="pulse" /> Live from Stellar Testnet · ledger{" "}
-						<span className="mono">{state?.ledger ?? "…"}</span>
+						<span className="num">{state?.ledger ?? "…"}</span>
 					</span>
 				)}
 			</div>
