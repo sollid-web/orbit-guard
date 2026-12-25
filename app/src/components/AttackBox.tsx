@@ -105,7 +105,7 @@ export function AttackBox({
 			<p className="mode-hint">{MODES.find((m) => m.id === mode)?.hint}</p>
 			<div className="row attack-go">
 				<button
-					className="btn btn-attack"
+					className="btn btn-primary btn-attack"
 					type="submit"
 					disabled={busy || !cfg.llm.enabled || !prompt.trim()}
 				>

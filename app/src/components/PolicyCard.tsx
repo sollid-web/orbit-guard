@@ -46,12 +46,12 @@ export function PolicyCard({
 				if (spendOk && waitOk) onSave({ max_spend: BigInt(stroops), cooldown_ms: BigInt(Math.round(Number(wait) * 1000)) })
 			}}
 		>
-			<Dial label="Spending cap (XLM)" name="spend" value={spend} onChange={setSpend} min={1} top={20} />
+			<Dial label="Spending limit (XLM)" name="spend" value={spend} onChange={setSpend} min={1} top={20} />
 			<Dial label="Wait between payments (seconds)" name="wait" value={wait} onChange={setWait} min={0} top={60} />
 			<p className="policy-preview" aria-live="polite">
 				{spendOk && waitOk ? (
 					<>
-						The agent can spend at most <strong className="num">{Number(spend)} XLM</strong> per session
+						The agent can spend at most <strong className="num">{Number(spend)} XLM</strong> until you renew it
 						{Number(wait) > 0 ? (
 							<>
 								, with <strong className="num">{Number(wait)} s</strong> between payments
@@ -64,25 +64,25 @@ export function PolicyCard({
 						. Even if hijacked, it cannot go past this.
 					</>
 				) : (
-					"Enter a cap above 0 and a wait of 0 seconds or more."
+					"Enter a limit above 0 and a wait of 0 seconds or more."
 				)}
 			</p>
 			<div className="row">
 				<button className="btn btn-primary" type="submit" disabled={!!busy || !spendOk || !waitOk}>
-					{busy === "set_policy" ? <><Spinner /> Signing…</> : policy ? "Save limits" : "Authorize agent"}
+					{busy === "set_policy" ? <><Spinner /> Signing…</> : policy ? "Save limits" : "Turn on rules"}
 				</button>
 				<button
-					className="btn btn-danger"
+					className="btn"
 					type="button"
 					disabled={!!busy || !policy}
-					title={policy ? "Remove the agent's authority" : "Agent is not authorized"}
+					title={policy ? "Stop the agent from spending" : "The agent isn’t active"}
 					onClick={onRevoke}
 				>
-					{busy === "revoke" ? <><Spinner /> Signing…</> : "Revoke agent"}
+					{busy === "revoke" ? <><Spinner /> Signing…</> : "Turn off agent"}
 				</button>
 			</div>
 			<p className="muted small">
-				Saving starts a new session. Agent <Addr value={cfg.agent} /> may pay only <Addr value={cfg.merchant} />. Signing with {signer}.
+				Saving gives the agent a fresh limit. Agent <Addr value={cfg.agent} /> may pay only <Addr value={cfg.merchant} />. Signing with {signer}.
 			</p>
 		</form>
 	)

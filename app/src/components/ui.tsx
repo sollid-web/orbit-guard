@@ -108,7 +108,7 @@ export function Spinner() {
 	return <span className="spinner" aria-hidden />
 }
 
-export type PillVariant = "approved" | "blocked" | "pending" | "neutral"
+export type PillVariant = "approved" | "blocked" | "failed" | "pending" | "neutral"
 export function StatusPill({ variant, children }: { variant: PillVariant; children: ReactNode }) {
 	return <span className={`status-pill status-pill-${variant}`}>{children}</span>
 }

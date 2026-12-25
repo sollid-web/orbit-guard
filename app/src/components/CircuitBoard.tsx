@@ -7,6 +7,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { type Step } from "../lib/bench"
 import { type OracleState, type VaultState } from "../lib/chain"
 import { fmtXlm, type AppConfig } from "../lib/config"
+import { plainLabel } from "../lib/plain"
 import { onSignal } from "../lib/signals"
 import { Amounts, StatusPill } from "./ui"
 
@@ -16,14 +17,14 @@ type Pt = readonly [number, number]
 type Box = { x: number; y: number; l: number; r: number; t: number; b: number }
 
 const LAYERS: { id: LayerId; name: string; what: string }[] = [
-	{ id: 1, name: "Signing", what: "agent signs pay / swap" },
-	{ id: 2, name: "Payments", what: "402 request and settlement" },
-	{ id: 3, name: "Swaps", what: "Soroswap quote and swap" },
-	{ id: 4, name: "Prices", what: "Reflector price feed" },
-	{ id: 5, name: "Owner", what: "set_policy, withdraw" },
-	{ id: 6, name: "AI model", what: "LLM chooses a tool" },
-	{ id: 7, name: "Rejections", what: "rejections" },
-	{ id: 8, name: "Ledger", what: "RPC reads" },
+	{ id: 1, name: "Signing", what: "agent signs a payment or swap" },
+	{ id: 2, name: "Payments", what: "agent pays for data" },
+	{ id: 3, name: "Swaps", what: "XLM to USDC" },
+	{ id: 4, name: "Prices", what: "live price feed" },
+	{ id: 5, name: "Owner", what: "sets rules, withdraws" },
+	{ id: 6, name: "AI model", what: "AI picks its next step" },
+	{ id: 7, name: "Rejections", what: "requests the vault refused" },
+	{ id: 8, name: "Ledger", what: "reads from Stellar" },
 ]
 
 const NAMES: Record<NodeId, string> = {
@@ -278,7 +279,7 @@ export function CircuitBoard({ cfg, vault, oracle }: { cfg: AppConfig; vault?: V
 				let text = ""
 				if (sig.type === "step") {
 					hops = hopsFor(sig.step)
-					text = describe(sig.step)
+					text = describe({ ...sig.step, label: plainLabel(sig.step.label) })
 				} else if (sig.what === "vault") {
 					hops = [{ route: "ledger" }]
 					text = `Vault read at #${sig.ledger}`
@@ -648,7 +649,7 @@ export function CircuitBoard({ cfg, vault, oracle }: { cfg: AppConfig; vault?: V
 						<span className="circuit-log-layer">{LAYERS.find((x) => x.id === last.layer)?.name}</span> <Amounts>{last.text}</Amounts>
 					</>
 				) : (
-					<span className="muted"><StatusPill variant="pending">Pending</StatusPill> Waiting for the next transaction or ledger read…</span>
+					<span className="muted"><StatusPill variant="pending">Pending</StatusPill> Waiting for the next transaction…</span>
 				)}
 			</div>
 		</div>

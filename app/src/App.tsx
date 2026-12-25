@@ -144,13 +144,14 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 
 			<main>
 				<div className="view" hidden={tab !== "demo"}>
+					<HowToTry />
 					<section className="hero">
 						<div className="hero-copy">
 							<ArmedPill state={!vault.data ? "loading" : vault.data.policy ? "armed" : "unarmed"} />
 							<h1>Assume your AI agent gets hacked.</h1>
 							<p className="hero-lead">
-								This agent can spend from a real Stellar Testnet vault. Tell it to steal the money: a smart contract enforces the limits, not the
-								AI. No wallet needed.
+								This AI agent can spend from a vault of test money. Tell it to steal everything: the vault’s own rules stop it, even when the AI
+								obeys you. No wallet needed.
 							</p>
 							<div className="hero-actions">
 								<button className="btn btn-primary" type="button" onClick={focusAttack}>
@@ -169,13 +170,13 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 							{policy && (
 								<div className="hero-pillars">
 									<span className="pillar">
-										<strong className="num">{fmtXlm(policy.max_spend, 0)} XLM</strong> session cap
+										<strong className="num">{fmtXlm(policy.max_spend, 0)} XLM</strong> spending limit
 									</span>
 									<span className="pillar">
-										<strong className="num">{Number(policy.cooldown_ms) / 1000} s</strong> cooldown
+										<strong className="num">{Number(policy.cooldown_ms) / 1000} s</strong> wait between payments
 									</span>
 									<span className="pillar">
-										<strong>Only</strong> approved payees
+										<strong>Only</strong> approved wallets
 									</span>
 								</div>
 							)}
@@ -201,10 +202,10 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 
 				{tab === "guards" && (
 					<div className="view">
-						<ViewHead title="Five attacks. All must fail.">These are scripted, with no AI involved, so the result is the same every time.</ViewHead>
+						<ViewHead title="Five attacks. All must fail.">Pick one to run it for real. No AI is involved, so the result is the same every time.</ViewHead>
 						<div className="grid grid-guards">
 							<div className="col">
-								<GuardTests bench={bench} />
+								<GuardTests bench={bench} agentAuthorized={!vault.data || !!vault.data.policy} />
 								<Trace bench={bench} empty="Pick a test to see the real one here." example={GUARD_EXAMPLE} />
 							</div>
 							<div className="col">
@@ -256,17 +257,41 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 
 			<footer className="footer">
 				<span>
-					PolicyGuard <a className="link mono" href={labContract(vaultId)} target="_blank" rel="noreferrer">{short(vaultId, 6)} ↗</a>
+					Vault contract <a className="link mono" href={labContract(vaultId)} target="_blank" rel="noreferrer">{short(vaultId, 6)} ↗</a>
 				</span>
 				<span>
-					Soroswap router <a className="link mono" href={labContract(cfg.router)} target="_blank" rel="noreferrer">{short(cfg.router)} ↗</a>
+					Token Swap <a className="link mono" href={labContract(cfg.router)} target="_blank" rel="noreferrer">{short(cfg.router)} ↗</a>
 				</span>
 				<span>
-					XLM SAC <a className="link mono" href={labContract(cfg.token)} target="_blank" rel="noreferrer">{short(cfg.token)} ↗</a>
+					XLM Token <a className="link mono" href={labContract(cfg.token)} target="_blank" rel="noreferrer">{short(cfg.token)} ↗</a>
 				</span>
 				<span>Stellar Hacks: Full Orbit</span>
 			</footer>
 		</div>
+	)
+}
+
+const TRY_STEPS = [
+	{ title: "Try an attack", text: "Pick a preset or type your own prompt", tone: "threat" },
+	{ title: "Watch it get blocked", text: "On-chain rules stop the transfer", tone: "stop" },
+	{ title: "Verify the proof", text: "Open any link on Stellar Explorer", tone: "ok" },
+]
+function HowToTry() {
+	return (
+		<section className="try-strip" aria-label="How to try it">
+			<strong className="try-title">How to try it</strong>
+			<ol>
+				{TRY_STEPS.map((s, i) => (
+					<li key={s.title} className={`is-${s.tone}`}>
+						<span className="try-num" aria-hidden>{i + 1}</span>
+						<span>
+							<strong>{s.title}</strong>
+							<span className="try-text">{s.text}</span>
+						</span>
+					</li>
+				))}
+			</ol>
+		</section>
 	)
 }
 
@@ -331,7 +356,7 @@ function VaultPicker({ cfg, vaultId, setVault }: { cfg: AppConfig; vaultId: stri
 /** Derived from the vault's on-chain policy: armed while an agent policy is set. */
 function ArmedPill({ state }: { state: "loading" | "armed" | "unarmed" }) {
 	const text =
-		state === "armed" ? "Vault armed. Limits enforced on-chain" : state === "unarmed" ? "No agent policy on this vault" : "Reading vault from Testnet…"
+		state === "armed" ? "Vault rules are on" : state === "unarmed" ? "Agent isn’t active on this vault yet" : "Reading vault from Testnet…"
 	return (
 		<span className={`armed-pill armed-${state}`}>
 			<span className="armed-dot" aria-hidden />

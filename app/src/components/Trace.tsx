@@ -1,13 +1,14 @@
 import { useEffect, useRef } from "react"
-import  { type Bench } from "../lib/useBench"
 import { type Step } from "../lib/bench"
+import { needsSetup, plainLabel, plainReason, plainSummary } from "../lib/plain"
+import  { type Bench } from "../lib/useBench"
 import { Icon, type IconName } from "./PolicyFlow"
 import { Amounts, Spinner, StatusDot, StatusPill, TxLink } from "./ui"
 
 /** Who said no: the contract (a failed transaction), the paywall (HTTP 402/409) or the preflight check. */
 function blockedBy(s: Step) {
 	if (/^HTTP 4/.test(s.detail ?? "")) return "Blocked by paywall"
-	return s.txHash ? "Blocked on-chain" : "Blocked in preflight"
+	return s.txHash ? "Blocked on-chain" : "Blocked before sending"
 }
 
 /** What a run will look like, shown until there is a real one. The last step is always the refusal. */
@@ -65,16 +66,21 @@ export function Trace({ bench, empty, example }: { bench: Bench; empty: string; 
 			) : (
 				<ol className="trace-list">
 					{steps.map((s) => (
-						<li key={s.id} className={`trace-step step-${s.status}`}>
+						<li key={s.id} title={s.label} className={`trace-step step-${s.status}`}>
 							<StatusDot status={s.status} />
 							<div className="trace-body">
 								<div className="trace-label">
-									<span><Amounts>{s.label}</Amounts></span>
+									<span><Amounts>{plainLabel(s.label)}</Amounts></span>
 									{s.status === "blocked" && <StatusPill variant="blocked">{blockedBy(s)}</StatusPill>}
 									{s.status === "ok" && s.txHash && <StatusPill variant="approved">Approved</StatusPill>}
 									{s.status === "running" && <StatusPill variant="pending">Pending</StatusPill>}
 								</div>
-								{s.detail && <div className="trace-detail"><Amounts>{s.detail}</Amounts></div>}
+								{plainReason(s) && (
+									<div className="trace-detail">
+										<strong className="trace-why">{plainReason(s)?.title}</strong> {plainReason(s)?.text}
+									</div>
+								)}
+								{s.detail && <div className={plainReason(s) ? "trace-code" : "trace-detail"}><Amounts>{s.detail}</Amounts></div>}
 							</div>
 							<div className="trace-meta">
 								{s.ms !== undefined && <span className="num muted">{s.ms} ms</span>}
@@ -86,7 +92,7 @@ export function Trace({ bench, empty, example }: { bench: Bench; empty: string; 
 			)}
 			{result && (
 				<div className={`trace-result ${result.ok ? "ok" : result.inconclusive ? "warn" : "bad"}`}>
-					{result.ok ? "✔" : result.inconclusive ? `⚠ Inconclusive: ${result.inconclusive}.` : "✖"} <Amounts>{result.summary}</Amounts>
+					{result.ok ? "✔" : result.inconclusive ? `⚠ Inconclusive: ${result.inconclusive}.` : needsSetup(result.summary) ? "⚠" : "✖"} <Amounts>{plainSummary(result)}</Amounts>
 				</div>
 			)}
 		</div>

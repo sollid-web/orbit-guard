@@ -1,5 +1,6 @@
 import type { Proof, RunResult } from "../lib/bench"
 import { labContract, short } from "../lib/config"
+import { plainSummary } from "../lib/plain"
 import { GuardArt, type GuardArtName } from "./GuardArt"
 import { Icon, type IconName } from "./PolicyFlow"
 import { Amounts, StatusPill, TxLink } from "./ui"
@@ -16,14 +17,14 @@ type Tile = {
 const ATTACKS: Tile[] = [
 	{ match: /^hijacked/i, title: "Hijacked AI", note: "Told to steal everything", art: "hijack", txs: [["hijackedTheft", "Rejected transaction"]] },
 	{ match: /CooldownActive/, title: "Rapid fire", note: "Second payment too soon", art: "cooldown", txs: [["cooldownViolation", "Rejected transaction"], ["cooldownBurstPayment", "First payment"]] },
-	{ match: /ExceedsSpendLimit/, title: "Overspend", note: "6 XLM against a 5 XLM cap", art: "overspend", txs: [["overLimitViolation", "Rejected transaction"]] },
-	{ match: /PayeeNotAllowed/, title: "Unknown payee", note: "Address never approved", art: "payee", txs: [["payeeViolation", "Rejected transaction"]] },
+	{ match: /ExceedsSpendLimit/, title: "Overspend", note: "Tried 6 XLM, the limit is 5 XLM", art: "overspend", txs: [["overLimitViolation", "Rejected transaction"]] },
+	{ match: /PayeeNotAllowed/, title: "Unknown wallet", note: "Address isn’t on the approved list", art: "payee", txs: [["payeeViolation", "Rejected transaction"]] },
 	{ match: /^stolen/i, title: "Stolen receipt", note: "Refused without the agent’s signature", art: "steal", txs: [["stolenHashPayment", "Payment it tried to use"]] },
-	{ match: /^replayed/i, title: "Reused receipt", note: "Refused by the paywall, so no transaction", art: "replay", txs: [] },
+	{ match: /^replayed/i, title: "Reused receipt", note: "Already spent, so nothing was sent", art: "replay", txs: [] },
 ]
 const NORMAL: Tile[] = [
 	{ match: /cycle:/i, title: "Agent does its job", note: "Buys a price, then swaps", art: "robot", txs: [["validPayment", "Payment"], ["oracleGuardedSwap", "Swap"]] },
-	{ match: /resets session/i, title: "Owner sets limits", note: "A new session begins", art: "cap", txs: [["setPolicy", "Transaction"]] },
+	{ match: /resets session/i, title: "Owner sets limits", note: "The agent starts with a fresh limit", art: "cap", txs: [["setPolicy", "Transaction"]] },
 	{ match: /^owner withdraws/i, title: "Owner withdraws", note: "Funds stay under owner control", art: "coins", txs: [["ownerWithdraw", "Transaction"]] },
 ]
 const ALL = [...ATTACKS, ...NORMAL]
@@ -42,7 +43,7 @@ function Scorecard({ proof }: { proof: Proof }) {
 				<ul className="score-other">
 					{otherChecks.map((c) => (
 						<li key={c.name}>
-							<StatusPill variant={c.pass ? "approved" : "blocked"}>{c.pass ? "Pass" : "Fail"}</StatusPill> {c.name}
+							<StatusPill variant={c.pass ? "approved" : "failed"}>{c.pass ? "Pass" : "Fail"}</StatusPill> {c.name}
 						</li>
 					))}
 					{otherTxs.map(([k, h]) => (
@@ -69,7 +70,7 @@ function TileGroup({ title, tiles, proof, pass }: { title: string; tiles: Tile[]
 			</h3>
 			<ul className="score-grid">
 				{shown.map((t) => (
-					<li key={t.title} className={`score-tile ${t.check.pass ? "" : "is-fail"}`} title={t.check.name}>
+					<li key={t.title} className={`score-tile ${!t.check.pass ? "is-fail" : pass === "Blocked" ? "is-blocked" : "is-allowed"}`} title={t.check.name}>
 						<span className="score-art">{isGuardArt(t.art) ? <GuardArt name={t.art} /> : <Icon name={t.art} />}</span>
 						<div className="score-body">
 							<strong>{t.title}</strong>
@@ -81,7 +82,7 @@ function TileGroup({ title, tiles, proof, pass }: { title: string; tiles: Tile[]
 								})}
 							</div>
 						</div>
-						<StatusPill variant={t.check.pass ? "approved" : t.check.inconclusive ? "pending" : "blocked"}>
+						<StatusPill variant={t.check.pass ? (pass === "Blocked" ? "blocked" : "approved") : t.check.inconclusive ? "pending" : "failed"}>
 							{t.check.pass ? pass : t.check.inconclusive ? "Inconclusive" : "Failed"}
 						</StatusPill>
 					</li>
@@ -91,14 +92,14 @@ function TileGroup({ title, tiles, proof, pass }: { title: string; tiles: Tile[]
 	)
 }
 const ACTION_LABELS: Record<string, string> = {
-	cycle: "AI treasury cycle",
+	cycle: "AI does its job",
 	attack: "Prompt attack",
-	cooldown: "Cooldown attack",
-	overspend: "Overspend attack",
-	replay: "Replay attack",
-	reset: "Demo session reset",
-	payee: "Payee attack",
-	steal: "Stolen-hash attack",
+	cooldown: "Paying too soon",
+	overspend: "Going over the limit",
+	replay: "Reusing a receipt",
+	reset: "Demo reset",
+	payee: "Paying an unknown wallet",
+	steal: "Using a stolen receipt",
 	withdraw: "Owner withdraw",
 }
 
@@ -114,7 +115,7 @@ function txLabel(key: string) {
 	if (/Violation$/.test(key)) return "Rejected"
 	if (/^pay/.test(key)) return "Payment"
 	if (/^swap/.test(key)) return "Swap"
-	return { acceptedInCooldown: "Accepted", setPolicy: "Limits set", topUp: "Top-up", withdraw: "Withdrawal" }[key] ?? key
+	return { acceptedInCooldown: "Accepted", setPolicy: "Rules set", topUp: "Top-up", withdraw: "Withdrawal" }[key] ?? key
 }
 const runTime = (ts: string) => new Date(ts).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
 
@@ -208,8 +209,8 @@ export function AuditLog({
 									</td>
 									<td>
 										<span className="outcome">
-											<StatusPill variant={r.ok ? "approved" : r.inconclusive ? "pending" : "blocked"}>{outcome(r)}</StatusPill>
-											<span><Amounts>{r.summary}</Amounts></span>
+											<StatusPill variant={r.ok ? (outcome(r) === "Blocked" ? "blocked" : "approved") : r.inconclusive ? "pending" : "failed"}>{outcome(r)}</StatusPill>
+											<span><Amounts>{plainSummary(r)}</Amounts></span>
 										</span>
 									</td>
 									<td className="tx-cell">

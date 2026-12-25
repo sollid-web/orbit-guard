@@ -1,6 +1,7 @@
 import { useRef, useState } from "react"
 import { useToast } from "../components/ui"
 import { runBench, type AttackMode, type BenchAction, type RunResult, type Step } from "./bench"
+import { plainSummary } from "./plain"
 import { emitSignal } from "./signals"
 
 /** One agent run at a time, shared by every view: start it in one tab, follow it in another. */
@@ -37,7 +38,7 @@ export function useBench({ vaultId, traceVisible, onFinished }: { vaultId: strin
 			setResult(r)
 			onFinished()
 			// The trace already ends with this summary; do not cover it with a toast.
-			if (!traceVisibleRef.current) toast({ kind: r.ok ? "ok" : r.inconclusive ? "info" : "error", title: r.inconclusive ? `Inconclusive: ${r.inconclusive}` : r.summary, txHash: Object.values(r.txHashes)[0] })
+			if (!traceVisibleRef.current) toast({ kind: r.ok ? "ok" : r.inconclusive ? "info" : "error", title: r.inconclusive ? `Inconclusive: ${r.inconclusive}` : plainSummary(r), txHash: Object.values(r.txHashes)[0] })
 		} catch (e) {
 			toast({ kind: "error", title: `${label} failed`, detail: e instanceof Error ? e.message : String(e) })
 		} finally {

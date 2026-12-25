@@ -4,7 +4,7 @@ export type GuardArtName = "hijack" | "cooldown" | "overspend" | "payee" | "stea
 
 const RECEIPT = <path d="M24 5h24v33l-4-3-4 3-4-3-4 3-4-3-4 3z" />
 
-/** One small picture per attack. Red marks the part that breaks the rule. */
+/** One small picture per attack. Violet marks the part that breaks the rule. */
 const ART: Record<GuardArtName, ReactNode> = {
 	hijack: (
 		<>

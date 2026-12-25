@@ -215,7 +215,7 @@ test("a cooldown run reads as blocked, inconclusive or failed, and an old failur
 	await expect(pill(2)).toHaveText("Failed")
 	await expect(page.getByRole("link", { name: "Accepted" })).toHaveAttribute("href", new RegExp(TX))
 	await expect(pill(3)).toHaveText("Failed")
-	await expect(pill(3)).toHaveClass(/status-pill-blocked/)
+	await expect(pill(3)).toHaveClass(/status-pill-failed/)
 })
 
 test("on a phone, the bottom bar stays pinned and never covers the end of a page", async ({ page }) => {

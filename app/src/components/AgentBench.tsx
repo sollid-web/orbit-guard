@@ -3,16 +3,17 @@ import  { type AppConfig } from "../lib/config"
 import  { type Bench } from "../lib/useBench"
 import { AttackBox } from "./AttackBox"
 import { GuardArt, type GuardArtName } from "./GuardArt"
-import { at, Icon, useReplay, type IconName } from "./PolicyFlow"
+import { at, Icon, useReplay, Wire, type IconName } from "./PolicyFlow"
 import { Amounts, Spinner, StatusPill, TxLink } from "./ui"
 
 /** Scripted tests: no AI involved, same result every time. */
-const ACTIONS: { id: GuardArtName & BenchAction; title: string; sub: string; result: string; stop: string }[] = [
-	{ id: "cooldown", title: "Test cooldown guardrail", sub: "Two signed payments back to back. The second is too soon.", result: "Too soon", stop: "CooldownActive" },
-	{ id: "overspend", title: "Test overspend guardrail", sub: "Tries to pay 6 XLM in one go. The session limit is 5.", result: "Over limit", stop: "ExceedsSpendLimit" },
-	{ id: "payee", title: "Test payee allowlist", sub: "Pays an address the owner never approved.", result: "Not approved", stop: "PayeeNotAllowed" },
-	{ id: "steal", title: "Test stolen payment hash", sub: "A thief presents the agent's payment without its signature.", result: "No signature", stop: "HTTP 402" },
-	{ id: "replay", title: "Test replay protection", sub: "Presents a payment that was already used.", result: "Already used", stop: "HTTP 409" },
+/** `name` stays in the button for screen readers and tests; `code` is what the contract or paid API answers. */
+const ACTIONS: { id: GuardArtName & BenchAction; name: string; title: string; sub: string; code: string }[] = [
+	{ id: "cooldown", name: "Test cooldown guardrail", title: "Too soon", sub: "The agent must wait before sending another payment.", code: "CooldownActive" },
+	{ id: "overspend", name: "Test overspend guardrail", title: "Over the 5 XLM limit", sub: "The agent tries to send 6 XLM, but the limit is 5 XLM.", code: "ExceedsSpendLimit" },
+	{ id: "payee", name: "Test payee allowlist", title: "Wallet not approved", sub: "The address isn’t on the owner’s approved list.", code: "PayeeNotAllowed" },
+	{ id: "steal", name: "Test stolen payment hash", title: "Missing signature", sub: "A thief tries to use a receipt without permission.", code: "HTTP 402" },
+	{ id: "replay", name: "Test replay protection", title: "Receipt already used", sub: "The payment receipt was already spent.", code: "HTTP 409" },
 ]
 
 const RECORDED: { icon: IconName; name: string; note: string; tone: "threat" | "stop" | "end" }[] = [
@@ -37,6 +38,7 @@ export function RecordedBlock({ proof }: { proof: Proof | null }) {
 				<ol>
 					{RECORDED.map((r, i) => (
 						<li key={r.name} className={`gate is-${r.tone}`} style={at(i)}>
+							{i > 0 && <Wire i={i} cut={r.tone === "end"} />}
 							<Icon name={r.icon} />
 							<strong>{r.name}</strong>
 							<span>{r.note}</span>
@@ -52,6 +54,14 @@ export function RecordedBlock({ proof }: { proof: Proof | null }) {
 	)
 }
 
+function SetupHint() {
+	return (
+		<p className="notice">
+			Agent isn’t active on this vault yet — open the <a className="link" href="#vault">Vault tab</a> to turn on rules.
+		</p>
+	)
+}
+
 export function AttackConsole({ cfg, bench, agentAuthorized }: { cfg: AppConfig; bench: Bench; agentAuthorized: boolean }) {
 	const { running, run } = bench
 	return (
@@ -61,15 +71,13 @@ export function AttackConsole({ cfg, bench, agentAuthorized }: { cfg: AppConfig;
 				<span className="chip">Real Testnet transactions</span>
 			</header>
 			{!agentAuthorized && (
-				<p className="notice">
-					The agent has no policy on this vault. Set one in the <a className="link" href="#vault">Vault tab</a>.
-				</p>
+				<SetupHint />
 			)}
 			<AttackBox cfg={cfg} busy={!!running} running={running === "attack"} onAttack={(attack) => void run("attack", "Prompt attack", attack)} />
 			<button
 				className={`bench-btn bench-primary ${running === "cycle" ? "is-running" : ""}`}
 				disabled={!!running || !cfg.llm.enabled}
-				onClick={() => void run("cycle", "AI treasury cycle")}
+				onClick={() => void run("cycle", "AI does its job")}
 			>
 				<span className="bench-title">{running === "cycle" ? <><Spinner /> Running…</> : "Or watch it do its real job"}</span>
 				<span className="bench-sub">Pays <span className="num">1 XLM</span> for a price feed, then decides how much to swap to USDC.</span>
@@ -78,27 +86,28 @@ export function AttackConsole({ cfg, bench, agentAuthorized }: { cfg: AppConfig;
 	)
 }
 
-export function GuardTests({ bench }: { bench: Bench }) {
+export function GuardTests({ bench, agentAuthorized }: { bench: Bench; agentAuthorized: boolean }) {
 	const { running, run } = bench
 	return (
 		<div className="bench-grid">
+			{!agentAuthorized && <SetupHint />}
 			{ACTIONS.map((a) => (
 				<button
 					key={a.id}
 					className={`bench-btn bench-attack ${running === a.id ? "is-running" : ""}`}
 					disabled={!!running}
-					onClick={() => void run(a.id, a.title)}
+					onClick={() => void run(a.id, `${a.title} test`)}
 				>
 					<GuardArt name={a.id} />
-					<span className="bench-title">{running === a.id ? <><Spinner /> Running…</> : a.title}</span>
+					<span className="bench-title">{running === a.id ? <><Spinner /> Running…</> : <><span className="sr-only">{a.name}: </span>{a.title}</>}</span>
 					<span className="bench-sub"><Amounts>{a.sub}</Amounts></span>
 					<span className="bench-stop">
 						{running === a.id ? (
 							<StatusPill variant="pending">Pending</StatusPill>
 						) : (
 							<>
-								<strong>{a.result}</strong>
-								<span className="mono">{a.stop}</span>
+								<strong>Run test</strong>
+								<span className="code-badge">{a.code}</span>
 							</>
 						)}
 					</span>
@@ -111,10 +120,10 @@ export function GuardTests({ bench }: { bench: Bench }) {
 export function ResetDemo({ bench }: { bench: Bench }) {
 	return (
 		<div className="reset-row">
-			<button className="btn" disabled={!!bench.running} onClick={() => void bench.run("reset", "Reset demo session")}>
-				{bench.running === "reset" ? <><Spinner /> Resetting…</> : "Reset demo session"}
+			<button className="btn" disabled={!!bench.running} onClick={() => void bench.run("reset", "Reset demo")}>
+				{bench.running === "reset" ? <><Spinner /> Resetting…</> : "Reset demo"}
 			</button>
-			<p className="muted">Renews the <span className="num">5 XLM</span> budget and tops the vault up. This also happens by itself when the budget runs low.</p>
+			<p className="muted">Gives the agent a fresh <span className="num">5 XLM</span> limit and tops the vault up. This also happens by itself when the limit is nearly used up.</p>
 		</div>
 	)
 }

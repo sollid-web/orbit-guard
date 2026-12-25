@@ -100,8 +100,8 @@ export function OwnerDeck({ cfg, chain, vaultId, state, connection, setVault, re
 								policy={state?.policy}
 								busy={busy}
 								signer={session.kind === "passkey" ? "your passkey (fees paid by OrbitGuard)" : "your wallet"}
-								onSave={(limits) => void invoke("set_policy", { agent: cfg.agent, ...limits, payees: [cfg.merchant] }, "Limits saved on-chain (new session)")}
-								onRevoke={() => void invoke("revoke", { agent: cfg.agent }, "Agent revoked on-chain")}
+								onSave={(limits) => void invoke("set_policy", { agent: cfg.agent, ...limits, payees: [cfg.merchant] }, "Rules saved. The agent has a fresh limit")}
+								onRevoke={() => void invoke("revoke", { agent: cfg.agent }, "Agent turned off")}
 							/>
 							<div className="fund-row">
 								<label>
@@ -149,8 +149,8 @@ export function OwnerDeck({ cfg, chain, vaultId, state, connection, setVault, re
 							<p>
 								{isDemo ? (
 									<>
-										The shared demo vault is owned by the server's demo key <Addr value={cfg.demoOwner} />. Deploy your own PolicyGuard
-										vault — you become its owner and sign every policy change.
+										The shared demo vault is owned by the server's demo key <Addr value={cfg.demoOwner} />. Create your own
+										vault and you become its owner: only you can change its rules.
 									</>
 								) : (
 									<>
@@ -165,7 +165,7 @@ export function OwnerDeck({ cfg, chain, vaultId, state, connection, setVault, re
 									onClick={() =>
 										act(
 											"deploy",
-											"Your PolicyGuard vault is live",
+											"Your vault is live",
 											async () => {
 												const r = await (await owner()).deployVault(session.address)
 												setVault(r.contractId)
@@ -175,7 +175,7 @@ export function OwnerDeck({ cfg, chain, vaultId, state, connection, setVault, re
 										)
 									}
 								>
-									{busy === "deploy" ? <><Spinner /> Deploying…</> : "Deploy my own vault"}
+									{busy === "deploy" ? <><Spinner /> Creating…</> : "Create my own vault"}
 								</button>
 								{!isDemo && (
 									<button className="btn btn-ghost" onClick={() => setVault(cfg.demoVault)}>
@@ -195,9 +195,9 @@ function SetupChecklist({ state }: { state?: VaultState }) {
 	if (!state || (state.xlm > 0n && state.policy)) return null
 	return (
 		<ol className="checklist">
-			<li className="done">Vault deployed — you are the owner</li>
+			<li className="done">Vault created. You are the owner</li>
 			<li className={state.xlm > 0n ? "done" : ""}>Deposit XLM the agent may spend</li>
-			<li className={state.policy ? "done" : ""}>Authorize the agent with a policy</li>
+			<li className={state.policy ? "done" : ""}>Turn on rules for the agent</li>
 		</ol>
 	)
 }

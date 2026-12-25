@@ -16,7 +16,7 @@ export function OraclePanel({ data, error, reflector }: { data?: OracleState; er
 				<h2>Live price check</h2>
 			</header>
 			{error && !data ? (
-				<p className="bad-text">Oracle read failed: {error}</p>
+				<p className="bad-text">Couldn’t read the price: {error}</p>
 			) : (
 				<>
 					<div className="oracle-price">
@@ -33,7 +33,7 @@ export function OraclePanel({ data, error, reflector }: { data?: OracleState; er
 						<div className="gauge">
 							<div className="gauge-head">
 								<span>Price age</span>
-								<StatusPill variant={!data ? "pending" : age > CONTRACT_MAX_AGE_S ? "blocked" : age > SERVER_MAX_AGE_S ? "pending" : "approved"}>
+								<StatusPill variant={!data ? "pending" : age > CONTRACT_MAX_AGE_S ? "failed" : age > SERVER_MAX_AGE_S ? "pending" : "approved"}>
 									{!data ? "Reading" : age > CONTRACT_MAX_AGE_S ? "Too old" : age > SERVER_MAX_AGE_S ? "Ageing" : "Fresh"}
 								</StatusPill>
 							</div>
@@ -47,8 +47,8 @@ export function OraclePanel({ data, error, reflector }: { data?: OracleState; er
 						</div>
 						<div className="gauge">
 							<div className="gauge-head">
-								<span>Pool price against oracle</span>
-								<StatusPill variant={spread === null ? "pending" : spread < -MAX_SLIPPAGE_PCT ? "blocked" : "approved"}>
+								<span>Swap price against market</span>
+								<StatusPill variant={spread === null ? "pending" : spread < -MAX_SLIPPAGE_PCT ? "failed" : "approved"}>
 									{spread === null ? (data ? "No quote" : "Reading") : spread < -MAX_SLIPPAGE_PCT ? "Too low" : "Fair"}
 								</StatusPill>
 							</div>
@@ -67,16 +67,16 @@ export function OraclePanel({ data, error, reflector }: { data?: OracleState; er
 					<details className="more">
 						<summary>Details</summary>
 						<dl className="kv">
-							<dt>Pool price</dt>
+							<dt>Swap price</dt>
 							<dd className="num">{data?.poolPrice ? `$${data.poolPrice.toFixed(5)}` : "—"}</dd>
-							<dt>1 h volatility</dt>
+							<dt>Price swings, last hour</dt>
 							<dd className="num">{data?.volatility1hPct != null ? `${data.volatility1hPct.toFixed(3)}%` : "—"}</dd>
 							<dt>Paid price feed</dt>
 							<dd>Stops selling prices older than {SERVER_MAX_AGE_S} s</dd>
 							<dt>Source</dt>
 							<dd>
 								<a className="link" href={labContract(reflector)} target="_blank" rel="noreferrer">
-									Reflector SEP-40 · {short(reflector)} ↗
+									Reflector price feed · {short(reflector)} ↗
 								</a>
 							</dd>
 						</dl>

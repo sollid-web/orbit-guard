@@ -29,6 +29,31 @@ export function Icon({ name }: { name: IconName }) {
 	)
 }
 
+/** A lit wire between two steps. The line redraws itself down the page when the steps stack.
+ *  `cut`: the request was stopped, so the wire breaks and nothing travels past it. */
+export function Wire({ cut, i }: { cut?: boolean; i: number }) {
+	const line = (cls: string) => (
+		<>
+			<line className={`${cls} is-across`} x1="0" y1="50%" x2="100%" y2="50%" pathLength={100} />
+			<line className={`${cls} is-down`} x1="50%" y1="0" x2="50%" y2="100%" pathLength={100} />
+		</>
+	)
+	return (
+		<span className={`flow-link ${cut ? "is-cut" : ""}`} style={at(i)} aria-hidden>
+			<svg>
+				{line("wire-glow")}
+				{line("wire")}
+				{!cut && line("wire-pulse")}
+			</svg>
+			{cut && (
+				<svg className="wire-break" viewBox="0 0 16 16">
+					<path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+				</svg>
+			)}
+		</span>
+	)
+}
+
 /** Position in the sequence: the stylesheet turns it into an animation delay. */
 export const at = (i: number) => ({ "--i": i }) as CSSProperties
 
@@ -51,9 +76,9 @@ export function AttackFlow({ policy }: { policy: Policy }) {
 	const ref = useReplay()
 	const cap = policy?.max_spend ?? DEFAULT_CAP
 	const checks: { icon: IconName; name: string; verdict: string; bad?: boolean }[] = [
-		{ icon: "payee", name: "Payee", verdict: "Approved" },
-		{ icon: "clock", name: "Cooldown", verdict: "Ready" },
-		{ icon: "cap", name: `${fmtXlm(cap, 0)} XLM cap`, verdict: "Over", bad: true },
+		{ icon: "payee", name: "Wallet", verdict: "Approved" },
+		{ icon: "clock", name: "Wait time", verdict: "Ready" },
+		{ icon: "cap", name: `${fmtXlm(cap, 0)} XLM limit`, verdict: "Over", bad: true },
 	]
 	return (
 		<figure className="visual-card flow" ref={ref}>
@@ -70,7 +95,7 @@ export function AttackFlow({ policy }: { policy: Policy }) {
 						<span>Hijacked agent</span>
 					</div>
 				</div>
-				<span className="flow-link" style={at(0)} aria-hidden />
+				<Wire i={0} />
 				<div className="flow-stage">
 					<span className="flow-step">2. Check</span>
 					<ul className="flow-box flow-checks">
@@ -83,7 +108,7 @@ export function AttackFlow({ policy }: { policy: Policy }) {
 						))}
 					</ul>
 				</div>
-				<span className="flow-link is-cut" style={at(4)} aria-hidden />
+				<Wire i={4} cut />
 				<div className="flow-stage">
 					<span className="flow-step">3. Verdict</span>
 					<div className="flow-box is-safe" style={at(5)}>
@@ -100,15 +125,15 @@ export function AttackFlow({ policy }: { policy: Policy }) {
 /** Vault: the checks in front of each way the agent can spend. */
 export function PaymentGates({ policy }: { policy: Policy }) {
 	const ref = useReplay()
-	const cooldown = { icon: "clock" as const, name: "Cooldown", note: policy ? `${Number(policy.cooldown_ms) / 1000} s` : "—" }
-	const cap = { icon: "cap" as const, name: "Cap", note: policy ? `${fmtXlm(policy.max_spend, 0)} XLM` : "—" }
+	const cooldown = { icon: "clock" as const, name: "Wait", note: policy ? `${Number(policy.cooldown_ms) / 1000} s` : "—" }
+	const cap = { icon: "cap" as const, name: "Limit", note: policy ? `${fmtXlm(policy.max_spend, 0)} XLM` : "—" }
 	return (
 		<figure className="visual-card flow" ref={ref}>
 			<figcaption className="flow-head">
 				<span className="visual-caption-title">The agent must pass every check</span>
 			</figcaption>
 			<div className="gate-rows">
-				<GateRow title="Payment" gates={[{ icon: "payee", name: "Payee", note: "Approved" }, cooldown, cap]} end={{ icon: "coins", name: "Paid" }} />
+				<GateRow title="Payment" gates={[{ icon: "payee", name: "Wallet", note: "Approved" }, cooldown, cap]} end={{ icon: "coins", name: "Paid" }} />
 				<GateRow title="Swap" gates={[cooldown, cap, { icon: "price", name: "Price", note: "Fresh, fair" }]} end={{ icon: "swap", name: "Swapped" }} />
 			</div>
 		</figure>
@@ -123,12 +148,14 @@ function GateRow({ title, gates, end }: { title: string; gates: Gate[]; end: { i
 			<ol>
 				{gates.map((g, i) => (
 					<li key={g.icon} className="gate" style={at(i)}>
+						{i > 0 && <Wire i={i} />}
 						<Icon name={g.icon} />
 						<strong>{g.name}</strong>
 						<span><Amounts>{g.note}</Amounts></span>
 					</li>
 				))}
 				<li className="gate is-end" style={at(gates.length)}>
+					<Wire i={gates.length} />
 					<Icon name={end.icon} />
 					<strong>{end.name}</strong>
 					<span>On-chain</span>
