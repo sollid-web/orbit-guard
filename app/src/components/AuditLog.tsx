@@ -2,7 +2,7 @@ import type { Proof, RunResult } from "../lib/bench"
 import { labContract, short } from "../lib/config"
 import { GuardArt, type GuardArtName } from "./GuardArt"
 import { Icon, type IconName } from "./PolicyFlow"
-import { StatusPill, TxLink } from "./ui"
+import { Amounts, StatusPill, TxLink } from "./ui"
 
 type Tile = {
 	/** Finds this tile's check in the proof file by its recorded name. */
@@ -73,7 +73,7 @@ function TileGroup({ title, tiles, proof, pass }: { title: string; tiles: Tile[]
 						<span className="score-art">{isGuardArt(t.art) ? <GuardArt name={t.art} /> : <Icon name={t.art} />}</span>
 						<div className="score-body">
 							<strong>{t.title}</strong>
-							<span>{t.note}</span>
+							<span><Amounts>{t.note}</Amounts></span>
 							<div className="score-links">
 								{t.txs.map(([k, label]) => {
 									const hash = proof.transactions[k]
@@ -162,7 +162,7 @@ export function AuditLog({
 						<span className="num">{proof.checks.filter((c) => c.pass).length}/{proof.checks.length} checks</span>
 						<span>
 							<code>npm run demo</code> ·{" "}
-							{new Date(proof.generatedAt).toLocaleString()} · vault{" "}
+							<span className="num">{new Date(proof.generatedAt).toLocaleString()}</span> · vault{" "}
 							<a
 								className="mono link"
 								href={labContract(proof.policyGuardContractId)}
@@ -206,7 +206,7 @@ export function AuditLog({
 									<td>
 										<span className="outcome">
 											<StatusPill variant={r.ok ? "approved" : "blocked"}>{outcome(r)}</StatusPill>
-											{r.summary}
+											<span><Amounts>{r.summary}</Amounts></span>
 										</span>
 									</td>
 									<td className="tx-cell">

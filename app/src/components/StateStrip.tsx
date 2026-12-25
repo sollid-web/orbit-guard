@@ -46,7 +46,7 @@ export function StateStrip({
 			<div className="tile">
 				<div className="tile-label">Pay cooldown</div>
 				<div className="tile-value tile-value-sm">{p ? <Countdown lastMs={p.last_payment_ms} cooldownMs={p.cooldown_ms} /> : "—"}</div>
-				<div className="tile-sub">{p ? `${Number(p.cooldown_ms) / 1000} s between payments` : ""}</div>
+				<div className="tile-sub">{p && <><span className="num">{Number(p.cooldown_ms) / 1000} s</span> between payments</>}</div>
 			</div>
 			{full && (
 				<>

@@ -8,7 +8,7 @@ import { type Step } from "../lib/bench"
 import { type OracleState, type VaultState } from "../lib/chain"
 import { fmtXlm, type AppConfig } from "../lib/config"
 import { onSignal } from "../lib/signals"
-import { StatusPill } from "./ui"
+import { Amounts, StatusPill } from "./ui"
 
 type NodeId = "model" | "agent" | "owner" | "oracle" | "vault" | "swap" | "ledger" | "merchant"
 type LayerId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
@@ -645,7 +645,7 @@ export function CircuitBoard({ cfg, vault, oracle }: { cfg: AppConfig; vault?: V
 				{last ? (
 					<>
 						<StatusPill variant={last.bad ? "blocked" : "approved"}>{last.bad ? "Blocked" : "Live"}</StatusPill>{" "}
-						<span className="circuit-log-layer">{LAYERS.find((x) => x.id === last.layer)?.name}</span> {last.text}
+						<span className="circuit-log-layer">{LAYERS.find((x) => x.id === last.layer)?.name}</span> <Amounts>{last.text}</Amounts>
 					</>
 				) : (
 					<span className="muted"><StatusPill variant="pending">Pending</StatusPill> Waiting for the next transaction or ledger read…</span>

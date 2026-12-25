@@ -84,6 +84,12 @@ export function TxLink({ hash, label }: { hash: string; label?: string }) {
 	)
 }
 
+const AMOUNT = /(\$\d[\d.,]*\d|[+−-]?\d[\d.,]*(?:\s(?:XLM|USDC|ms|s)\b|%))/
+/** Sets the exact values in a sentence ("Paid 1 XLM") in the mono face. */
+export function Amounts({ children }: { children: string }) {
+	return children.split(AMOUNT).map((part, i) => (i % 2 ? <span key={i} className="num">{part}</span> : part))
+}
+
 export function Addr({ value, you }: { value: string; you?: boolean }) {
 	return (
 		<a className="mono link" href={explorerAccount(value)} target="_blank" rel="noreferrer" title={value}>

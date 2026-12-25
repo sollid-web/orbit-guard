@@ -23,7 +23,7 @@ export function OraclePanel({ data, error, reflector }: { data?: OracleState; er
 						<span className="big num">{data ? `$${data.price.toFixed(5)}` : "…"}</span>
 						<span className="muted">XLM / USD</span>
 						{data?.changePct !== null && data?.changePct !== undefined && (
-							<span className={data.changePct >= 0 ? "up-text" : "down-text"}>
+							<span className={`num ${data.changePct >= 0 ? "up-text" : "down-text"}`}>
 								{data.changePct >= 0 ? "▲" : "▼"} {Math.abs(data.changePct).toFixed(3)}%
 							</span>
 						)}
@@ -42,7 +42,7 @@ export function OraclePanel({ data, error, reflector }: { data?: OracleState; er
 							</div>
 							<div className="gauge-foot">
 								<span className="num">{data ? `${age} s` : "—"}</span>
-								<span>Swaps stop after {CONTRACT_MAX_AGE_S} s</span>
+								<span>Swaps stop after <span className="num">{CONTRACT_MAX_AGE_S} s</span></span>
 							</div>
 						</div>
 						<div className="gauge">
@@ -60,7 +60,7 @@ export function OraclePanel({ data, error, reflector }: { data?: OracleState; er
 							</div>
 							<div className="gauge-foot">
 								<span className="num">{spread === null ? "—" : `${spread >= 0 ? "+" : "−"}${Math.abs(spread).toFixed(2)}%`}</span>
-								<span>Swaps stop below −{MAX_SLIPPAGE_PCT}%</span>
+								<span>Swaps stop below <span className="num">−{MAX_SLIPPAGE_PCT}%</span></span>
 							</div>
 						</div>
 					</div>

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react"
 import  { type Bench } from "../lib/useBench"
 import { type Step } from "../lib/bench"
 import { Icon, type IconName } from "./PolicyFlow"
-import { Spinner, StatusDot, StatusPill, TxLink } from "./ui"
+import { Amounts, Spinner, StatusDot, StatusPill, TxLink } from "./ui"
 
 /** Who said no: the contract (a failed transaction), the paywall (HTTP 402/409) or the preflight check. */
 function blockedBy(s: Step) {
@@ -69,12 +69,12 @@ export function Trace({ bench, empty, example }: { bench: Bench; empty: string; 
 							<StatusDot status={s.status} />
 							<div className="trace-body">
 								<div className="trace-label">
-									{s.label}
+									<Amounts>{s.label}</Amounts>
 									{s.status === "blocked" && <StatusPill variant="blocked">{blockedBy(s)}</StatusPill>}
 									{s.status === "ok" && s.txHash && <StatusPill variant="approved">Approved</StatusPill>}
 									{s.status === "running" && <StatusPill variant="pending">Pending</StatusPill>}
 								</div>
-								{s.detail && <div className="trace-detail">{s.detail}</div>}
+								{s.detail && <div className="trace-detail"><Amounts>{s.detail}</Amounts></div>}
 							</div>
 							<div className="trace-meta">
 								{s.ms !== undefined && <span className="num muted">{s.ms} ms</span>}
@@ -86,7 +86,7 @@ export function Trace({ bench, empty, example }: { bench: Bench; empty: string; 
 			)}
 			{result && (
 				<div className={`trace-result ${result.ok ? "ok" : "bad"}`}>
-					{result.ok ? "✔" : "✖"} {result.summary}
+					{result.ok ? "✔" : "✖"} <Amounts>{result.summary}</Amounts>
 				</div>
 			)}
 		</div>

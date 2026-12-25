@@ -169,10 +169,10 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 							{policy && (
 								<div className="hero-pillars">
 									<span className="pillar">
-										<strong>{fmtXlm(policy.max_spend, 0)} XLM</strong> session cap
+										<strong className="num">{fmtXlm(policy.max_spend, 0)} XLM</strong> session cap
 									</span>
 									<span className="pillar">
-										<strong>{Number(policy.cooldown_ms) / 1000} s</strong> cooldown
+										<strong className="num">{Number(policy.cooldown_ms) / 1000} s</strong> cooldown
 									</span>
 									<span className="pillar">
 										<strong>Only</strong> approved payees

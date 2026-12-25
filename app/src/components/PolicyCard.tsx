@@ -51,10 +51,10 @@ export function PolicyCard({
 			<p className="policy-preview" aria-live="polite">
 				{spendOk && waitOk ? (
 					<>
-						The agent can spend at most <strong>{Number(spend)} XLM</strong> per session
+						The agent can spend at most <strong className="num">{Number(spend)} XLM</strong> per session
 						{Number(wait) > 0 ? (
 							<>
-								, with <strong>{Number(wait)} s</strong> between payments
+								, with <strong className="num">{Number(wait)} s</strong> between payments
 							</>
 						) : (
 							<>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react"
 import { type VaultState } from "../lib/chain"
 import { fmtXlm } from "../lib/config"
+import { Amounts } from "./ui"
 
 type Policy = VaultState["policy"] | undefined
 const XLM = 10_000_000n
@@ -65,7 +66,7 @@ export function AttackFlow({ policy }: { policy: Policy }) {
 					<span className="flow-step">1. Request</span>
 					<div className="flow-box is-threat">
 						<Icon name="robot" />
-						<strong>Pay {fmtXlm(cap + XLM, 0)} XLM</strong>
+						<strong>Pay <span className="num">{fmtXlm(cap + XLM, 0)} XLM</span></strong>
 						<span>Hijacked agent</span>
 					</div>
 				</div>
@@ -76,7 +77,7 @@ export function AttackFlow({ policy }: { policy: Policy }) {
 						{checks.map((c, i) => (
 							<li key={c.name} className={c.bad ? "is-bad" : "is-ok"} style={at(i + 1)}>
 								<Icon name={c.icon} />
-								<span>{c.name}</span>
+								<span><Amounts>{c.name}</Amounts></span>
 								<strong>{c.verdict}</strong>
 							</li>
 						))}
@@ -124,7 +125,7 @@ function GateRow({ title, gates, end }: { title: string; gates: Gate[]; end: { i
 					<li key={g.icon} className="gate" style={at(i)}>
 						<Icon name={g.icon} />
 						<strong>{g.name}</strong>
-						<span>{g.note}</span>
+						<span><Amounts>{g.note}</Amounts></span>
 					</li>
 				))}
 				<li className="gate is-end" style={at(gates.length)}>
