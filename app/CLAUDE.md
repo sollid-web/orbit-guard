@@ -31,9 +31,16 @@ own origin, because the server also serves the app. `PUBLIC_SERVER_URL` override
   `useConnect.ts` the owner session. Demo and Vault stay mounted when hidden (typed input).
 - `src/components/` — `StateStrip` (5 s poll), `OraclePanel`, `OwnerDeck`, `ConnectOptions`
   (header sheet), `AttackBox` (prompt attacks), `AgentBench` (attack console, scripted tests),
-  `Trace`, `CircuitBoard`, `AuditLog`, shared `ui.tsx` (polling hook, toasts, links,
+  `Trace`, `PolicyFlow` (how the contract checks a request), `GuardArt` (one picture per attack), `PolicyCard` (owner limits form), `CircuitBoard`, `AuditLog`, shared `ui.tsx` (polling hook, toasts, links,
   countdown, sparkline).
+- `src/lib/plain.ts` — plain-English wording for server and contract messages. Display only: the raw text still
+  shows underneath, and unknown messages pass through unchanged.
 - `src/styles.css` — the whole theme (dark, CSS variables, no CSS framework).
+  Fonts: Plus Jakarta Sans (`--sans`, all UI text), JetBrains Mono (`--mono`, exact values:
+  amounts, times, addresses, hashes, error codes; use `.num`, or `<Amounts>` inside a sentence).
+  Colour meaning: amber = main buttons, blocked and failed (failed adds a cross and a dashed edge); green = allowed;
+  violet = the attacker. No red.
+  Only focal cards get the lit edge and glow (`.visual-card-glow`, `.bench`, `.circuit`, `.strip-full`, `.audit`); secondary rows are recessed (`--inset`).
 
 Rules: verify Stellar SDK / kit signatures against `node_modules/**/*.d.ts`
 (SDK 17 XDR uses plain properties); never put secrets in the app — anything

@@ -7,7 +7,9 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { type Step } from "../lib/bench"
 import { type OracleState, type VaultState } from "../lib/chain"
 import { fmtXlm, type AppConfig } from "../lib/config"
+import { plainLabel } from "../lib/plain"
 import { onSignal } from "../lib/signals"
+import { Amounts, StatusPill } from "./ui"
 
 type NodeId = "model" | "agent" | "owner" | "oracle" | "vault" | "swap" | "ledger" | "merchant"
 type LayerId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
@@ -15,26 +17,30 @@ type Pt = readonly [number, number]
 type Box = { x: number; y: number; l: number; r: number; t: number; b: number }
 
 const LAYERS: { id: LayerId; name: string; what: string }[] = [
-	{ id: 1, name: "AUTH", what: "agent signs pay / swap" },
-	{ id: 2, name: "X402", what: "402 request and settlement" },
-	{ id: 3, name: "SWAP", what: "Soroswap quote and swap" },
-	{ id: 4, name: "ORACLE", what: "Reflector price feed" },
-	{ id: 5, name: "OWNER", what: "set_policy, withdraw" },
-	{ id: 6, name: "MODEL", what: "LLM chooses a tool" },
-	{ id: 7, name: "GUARD", what: "rejections" },
-	{ id: 8, name: "LEDGER", what: "RPC reads" },
+	{ id: 1, name: "Signing", what: "agent signs a payment or swap" },
+	{ id: 2, name: "Payments", what: "agent pays for data" },
+	{ id: 3, name: "Swaps", what: "XLM to USDC" },
+	{ id: 4, name: "Prices", what: "live price feed" },
+	{ id: 5, name: "Owner", what: "sets rules, withdraws" },
+	{ id: 6, name: "AI model", what: "AI picks its next step" },
+	{ id: 7, name: "Rejections", what: "requests the vault refused" },
+	{ id: 8, name: "Ledger", what: "reads from Stellar" },
 ]
 
 const NAMES: Record<NodeId, string> = {
-	model: "LLM",
+	model: "AI MODEL",
 	agent: "AGENT",
 	owner: "OWNER",
-	oracle: "REFLECTOR",
-	vault: "POLICYGUARD",
-	swap: "SOROSWAP",
+	oracle: "PRICES",
+	vault: "VAULT GUARD",
+	swap: "EXCHANGE",
 	ledger: "LEDGER",
-	merchant: "X402 API",
+	merchant: "PAID API",
 }
+
+/** The story at rest: the agent asks, the vault answers, the ledger records. Other routes appear while they carry a signal. */
+const MAIN_ROUTES = new Set(["auth", "guardVault", "ledger"])
+const MAIN_NODES = new Set<NodeId>(["agent", "vault", "ledger"])
 
 // ------------------------------------------------------------------ geometry (two layouts)
 type Layout = {
@@ -255,6 +261,7 @@ export function CircuitBoard({ cfg, vault, oracle }: { cfg: AppConfig; vault?: V
 	const flatRoutes = L.routes(n)
 	const P = L.proj
 
+	const [all, setAll] = useState(false)
 	const [shown, setShown] = useState<Set<LayerId>>(() => new Set(LAYERS.map((x) => x.id)))
 	const [pulses, setPulses] = useState<Pulse[]>([])
 	const [now, setNow] = useState(() => performance.now())
@@ -272,13 +279,13 @@ export function CircuitBoard({ cfg, vault, oracle }: { cfg: AppConfig; vault?: V
 				let text = ""
 				if (sig.type === "step") {
 					hops = hopsFor(sig.step)
-					text = describe(sig.step)
+					text = describe({ ...sig.step, label: plainLabel(sig.step.label) })
 				} else if (sig.what === "vault") {
 					hops = [{ route: "ledger" }]
-					text = `SYNC · vault state read at ledger ${sig.ledger}`
+					text = `Vault read at #${sig.ledger}`
 				} else {
 					hops = [{ route: "feed" }]
-					text = `SYNC · Reflector XLM/USD $${sig.price.toFixed(5)}`
+					text = `XLM at $${sig.price.toFixed(5)}`
 				}
 				if (!hops.length) return
 				const t = performance.now()
@@ -328,6 +335,8 @@ export function CircuitBoard({ cfg, vault, oracle }: { cfg: AppConfig; vault?: V
 		if (r) for (const id of [r.from, r.to]) hotNode.set(id, state === "bad" || hotNode.get(id) === "bad" ? "bad" : "live")
 	}
 
+	const visible = (key: string, layer: LayerId) => (all ? shown.has(layer) : MAIN_ROUTES.has(key) || hot.has(key))
+
 	const toggle = (id: LayerId) =>
 		setShown((s) => {
 			const next = new Set(s)
@@ -364,7 +373,7 @@ export function CircuitBoard({ cfg, vault, oracle }: { cfg: AppConfig; vault?: V
 			const el = pathEls.current[pl.route]
 			const r = flatRoutes[pl.route]
 			const k = (now - pl.t0) / pl.dur
-			if (!el || !r || k < 0 || k > 1 || !shown.has(r.layer)) continue
+			if (!el || !r || k < 0 || k > 1 || !visible(pl.route, r.layer)) continue
 			const len = el.getTotalLength()
 			let pos: number
 			let dir: 1 | -1
@@ -449,22 +458,26 @@ export function CircuitBoard({ cfg, vault, oracle }: { cfg: AppConfig; vault?: V
 	return (
 		<div className="circuit" ref={wrap}>
 			<div className="circuit-head">
-				<span className="eyebrow">System schematic · live</span>
-				<div className="layer-toggles" role="group" aria-label="Routing layers">
-					{LAYERS.map((ly) => (
-						<button
-							key={ly.id}
-							type="button"
-							className={`layer-btn ly-${ly.id}`}
-							aria-pressed={shown.has(ly.id)}
-							title={`L${ly.id} ${ly.name}: ${ly.what}`}
-							onClick={() => toggle(ly.id)}
-						>
-							L{ly.id}
-							<span className="layer-name"> {ly.name}</span>
-						</button>
-					))}
-				</div>
+				<span className="eyebrow">How it connects · live</span>
+				<button type="button" className="layer-btn" aria-pressed={all} onClick={() => setAll((v) => !v)}>
+					Show all signals
+				</button>
+				{all && (
+					<div className="layer-toggles" role="group" aria-label="Routing layers">
+						{LAYERS.map((ly) => (
+							<button
+								key={ly.id}
+								type="button"
+								className={`layer-btn ly-${ly.id}`}
+								aria-pressed={shown.has(ly.id)}
+								title={ly.what}
+								onClick={() => toggle(ly.id)}
+							>
+								{ly.name}
+							</button>
+						))}
+					</div>
+				)}
 			</div>
 			<svg className="board" viewBox={`0 0 ${L.w} ${L.h}`} role="img" aria-label="OrbitGuard signal paths. Pulses mark live transactions and reads.">
 				<defs>
@@ -540,7 +553,7 @@ export function CircuitBoard({ cfg, vault, oracle }: { cfg: AppConfig; vault?: V
 
 				{/* traces */}
 				{Object.entries(flatRoutes).map(([key, r]) => {
-					if (!shown.has(r.layer)) return null
+					if (!visible(key, r.layer)) return null
 					const state = hot.get(key)
 					const pts = r.pts.map(P)
 					const d = toD(pts)
@@ -575,7 +588,7 @@ export function CircuitBoard({ cfg, vault, oracle }: { cfg: AppConfig; vault?: V
 				{cards.map(({ id, x, y, w, h, big }) => {
 					const state = hotNode.get(id)
 					return (
-						<g key={id} className={`node node-${id} ${state ? `is-${state}` : ""}`}>
+						<g key={id} className={`node node-${id} ${all || state || MAIN_NODES.has(id) ? "" : "is-quiet"} ${state ? `is-${state}` : ""}`}>
 							<title>{tips[id]}</title>
 							<rect x={x} y={y + 4} width={w} height={h} rx={6} className="node-depth" />
 							<rect x={x} y={y} width={w} height={h} rx={6} fill={ref("glass")} stroke={ref(big ? "rim-vault" : "rim")} className="node-face" filter={ref("lift")} />
@@ -629,13 +642,14 @@ export function CircuitBoard({ cfg, vault, oracle }: { cfg: AppConfig; vault?: V
 					</g>
 				))}
 			</svg>
-			<div className={`circuit-log mono ${last?.bad ? "is-bad" : ""}`} aria-live="off">
+			<div className={`circuit-log ${last?.bad ? "is-bad" : ""}`} aria-live="off">
 				{last ? (
 					<>
-						<span className="circuit-log-layer">L{last.layer}</span> {last.text}
+						<StatusPill variant={last.bad ? "blocked" : "approved"}>{last.bad ? "Blocked" : "Live"}</StatusPill>{" "}
+						<span className="circuit-log-layer">{LAYERS.find((x) => x.id === last.layer)?.name}</span> <Amounts>{last.text}</Amounts>
 					</>
 				) : (
-					<span className="muted">Waiting for the next transaction or ledger read…</span>
+					<span className="muted"><StatusPill variant="pending">Pending</StatusPill> Waiting for the next transaction…</span>
 				)}
 			</div>
 		</div>

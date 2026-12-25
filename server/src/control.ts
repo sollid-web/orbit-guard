@@ -45,6 +45,7 @@ export type AuditEntry = {
   action: string;
   vault: string;
   ok: boolean;
+  inconclusive?: string;
   summary: string;
   txHashes: Record<string, string>;
   steps: Step[];
@@ -235,6 +236,7 @@ export async function handleControl(req: Request, res: Response) {
     action,
     vault,
     ok: outcome.ok,
+    inconclusive: outcome.inconclusive,
     summary: outcome.summary,
     txHashes: outcome.txHashes,
     // The audit log is public, so leave out whatever a visitor typed or made the model say.

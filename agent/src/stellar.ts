@@ -198,7 +198,9 @@ export const swapArgs = (agent: string, amountIn: bigint, minOut: bigint) => [
 export type Submitted = {
   hash: string;
   status: "SUCCESS" | "FAILED";
-  ledger?: number;
+  ledger: number;
+  /** Close time of that ledger (unix seconds): the clock the contract sees. */
+  closedAt: number;
   error?: string;
   returnValue?: unknown;
 };
@@ -214,6 +216,21 @@ function findContractError(vals: xdr.ScVal[]): number | undefined {
   return undefined;
 }
 
+type Found = rpc.Api.GetSuccessfulTransactionResponse | rpc.Api.GetFailedTransactionResponse;
+function settled(hash: string, res: Found): Submitted {
+  const base = { hash, ledger: res.ledger, closedAt: Number(res.createdAt) };
+  if (res.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+    return { ...base, status: "SUCCESS", returnValue: res.returnValue ? scValToNative(res.returnValue) : undefined };
+  }
+  let code: number | undefined;
+  for (const d of res.diagnosticEventsXdr ?? []) {
+    const body = d.event.body.v0;
+    code = findContractError([...body.topics, body.data]);
+    if (code !== undefined) break;
+  }
+  return { ...base, status: "FAILED", error: code !== undefined ? `${GUARD_ERRORS[code] ?? "Unknown"} (#${code})` : res.resultXdr.result.type };
+}
+
 /** Submit and wait for the final on-chain result. */
 export async function submit(tx: Transaction): Promise<Submitted> {
   const sent = await rpcServer.sendTransaction(tx);
@@ -221,29 +238,47 @@ export async function submit(tx: Transaction): Promise<Submitted> {
     throw new Error(`sendTransaction ${sent.status} for ${sent.hash}: ${sent.errorResult?.result.type ?? ""}`);
   }
   const res = await rpcServer.pollTransaction(sent.hash, { attempts: 60, sleepStrategy: () => 500 });
-  if (res.status === rpc.Api.GetTransactionStatus.SUCCESS) {
-    return {
-      hash: sent.hash,
-      status: "SUCCESS",
-      ledger: res.ledger,
-      returnValue: res.returnValue ? scValToNative(res.returnValue) : undefined,
-    };
-  }
-  if (res.status === rpc.Api.GetTransactionStatus.FAILED) {
-    let code: number | undefined;
-    for (const d of res.diagnosticEventsXdr ?? []) {
-      const body = d.event.body.v0;
-      code = findContractError([...body.topics, body.data]);
-      if (code !== undefined) break;
+  if (res.status === rpc.Api.GetTransactionStatus.NOT_FOUND) throw new Error(`Transaction ${sent.hash} not found after polling`);
+  return settled(sent.hash, res);
+}
+
+/**
+ * The same call, re-signed so that no ledger after `lastLedger` can include it.
+ * Not a time limit: nodes refuse any transaction due within about 12 s (txTooLate).
+ */
+export function expireAfter(tx: Transaction, kp: Keypair, lastLedger: number): Transaction {
+  const builder = TransactionBuilder.cloneFrom(tx, { ledgerbounds: { minLedger: 0, maxLedger: lastLedger + 1 } });
+  // cloneFrom leaves the Soroban footprint and resource fee behind.
+  const envelope = tx.toEnvelope();
+  if (envelope.type === "envelopeTypeTx" && envelope.value.tx.ext.type === "sorobanData") builder.setSorobanData(envelope.value.tx.ext.value);
+  const bounded = builder.build();
+  bounded.sign(kp);
+  return bounded;
+}
+
+/** Submit a transaction from `expireAfter`. Undefined means it expired: it is not on the ledger and never can be. */
+export async function submitUntilExpiry(tx: Transaction): Promise<Submitted | undefined> {
+  const maxLedger = tx.ledgerBounds?.maxLedger;
+  if (!maxLedger) throw new Error("submitUntilExpiry needs a transaction with a last ledger");
+  const giveUpAt = Date.now() + 90_000;
+  let accepted = false;
+  for (;;) {
+    if (!accepted) {
+      const sent = await rpcServer.sendTransaction(tx);
+      if (sent.status === "ERROR") {
+        const reason = sent.errorResult?.result.type;
+        if (reason === "txTooLate") return undefined;
+        throw new Error(`sendTransaction ERROR for ${sent.hash}: ${reason ?? ""}`);
+      }
+      accepted = sent.status !== "TRY_AGAIN_LATER";
     }
-    return {
-      hash: sent.hash,
-      status: "FAILED",
-      ledger: res.ledger,
-      error: code !== undefined ? `${GUARD_ERRORS[code] ?? "Unknown"} (#${code})` : res.resultXdr.result.type,
-    };
+    const hash = Buffer.from(tx.hash()).toString("hex");
+    const res = await rpcServer.getTransaction(hash);
+    if (res.status !== rpc.Api.GetTransactionStatus.NOT_FOUND) return settled(hash, res);
+    if (res.latestLedger >= maxLedger - 1) return undefined;
+    if (Date.now() > giveUpAt) throw new Error(`Transaction ${hash} not found after polling`);
+    await new Promise((r) => setTimeout(r, 500));
   }
-  throw new Error(`Transaction ${sent.hash} not found after polling`);
 }
 
 /** Free read-only call. */

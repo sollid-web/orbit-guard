@@ -1,6 +1,6 @@
 import type { VaultState } from "../lib/chain"
 import { fmtXlm } from "../lib/config"
-import { Addr, Countdown } from "./ui"
+import { Addr, Countdown, StatusPill } from "./ui"
 
 export function StateStrip({
 	state,
@@ -44,20 +44,22 @@ export function StateStrip({
 				</div>
 			</div>
 			<div className="tile">
-				<div className="tile-label">Pay cooldown</div>
+				<div className="tile-label">Next payment</div>
 				<div className="tile-value tile-value-sm">{p ? <Countdown lastMs={p.last_payment_ms} cooldownMs={p.cooldown_ms} /> : "—"}</div>
-				<div className="tile-sub">{p ? `${Number(p.cooldown_ms) / 1000} s between payments` : ""}</div>
+				<div className="tile-sub">{p && <><span className="num">{Number(p.cooldown_ms) / 1000} s</span> between payments</>}</div>
 			</div>
 			{full && (
 				<>
 					<div className="tile">
-						<div className="tile-label">Swap cooldown</div>
+						<div className="tile-label">Next swap</div>
 						<div className="tile-value tile-value-sm">{p ? <Countdown lastMs={p.last_swap_ms} cooldownMs={p.cooldown_ms} /> : "—"}</div>
-						<div className="tile-sub">separate from payments</div>
+						<div className="tile-sub">its own timer</div>
 					</div>
 					<div className="tile">
-						<div className="tile-label">Agent authority</div>
-						<div className={`tile-value tile-value-sm ${p ? "live-text" : "bad-text"}`}>{state ? (p ? "AUTHORIZED" : "REVOKED") : "—"}</div>
+						<div className="tile-label">Agent</div>
+						<div className="tile-value tile-value-sm">
+							<StatusPill variant={!state ? "pending" : p ? "approved" : "neutral"}>{!state ? "Reading" : p ? "Active" : "Not active"}</StatusPill>
+						</div>
 						<div className="tile-sub">
 							owner {state ? <Addr value={state.owner} you={ownerAddress === state.owner} /> : "—"}
 						</div>
@@ -66,11 +68,11 @@ export function StateStrip({
 			)}
 			<div className="strip-foot">
 				{error ? (
-					<span className="bad-text">RPC error: {error}</span>
+					<span className="bad-text">Can’t reach Stellar: {error}</span>
 				) : (
 					<span>
-						<span className="pulse" /> Live from Stellar Testnet · ledger{" "}
-						<span className="mono">{state?.ledger ?? "…"}</span>
+						<span className="pulse" /> Live from Stellar Testnet · block{" "}
+						<span className="num">{state?.ledger ?? "…"}</span>
 					</span>
 				)}
 			</div>

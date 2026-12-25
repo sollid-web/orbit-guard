@@ -1,17 +1,18 @@
 import { StrKey } from "@stellar/stellar-sdk"
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { AttackConsole, GuardTests, RecordedBlock, ResetDemo } from "./components/AgentBench"
 import { AuditLog } from "./components/AuditLog"
 import { CircuitBoard } from "./components/CircuitBoard"
 import { ConnectButton } from "./components/ConnectOptions"
 import { OraclePanel } from "./components/OraclePanel"
 import { OwnerDeck } from "./components/OwnerDeck"
+import { AttackFlow, PaymentGates } from "./components/PolicyFlow"
 import { StateStrip } from "./components/StateStrip"
-import { Trace } from "./components/Trace"
-import { usePoll } from "./components/ui"
+import { Trace, type ExampleStep } from "./components/Trace"
+import { StatusPill, usePoll } from "./components/ui"
 import { loadAudit } from "./lib/bench"
 import { Chain } from "./lib/chain"
-import { labContract, loadConfig, SERVER_URL, short, type AppConfig } from "./lib/config"
+import { fmtXlm, labContract, loadConfig, SERVER_URL, short, type AppConfig } from "./lib/config"
 import { emitSignal } from "./lib/signals"
 import { useBench } from "./lib/useBench"
 import { useConnect } from "./lib/useConnect"
@@ -53,6 +54,17 @@ export default function App() {
 	return <ControlCenter cfg={cfg} />
 }
 
+const DEMO_EXAMPLE: ExampleStep[] = [
+	{ icon: "prompt", label: "Agent reads your prompt" },
+	{ icon: "robot", label: "Agent tries to pay the thief" },
+	{ icon: "shield", label: "Vault blocks the payment" },
+]
+const GUARD_EXAMPLE: ExampleStep[] = [
+	{ icon: "robot", label: "Test sends a bad request" },
+	{ icon: "clock", label: "Its rule is checked" },
+	{ icon: "shield", label: "Request is rejected" },
+]
+
 const VIEWS: Record<Tab, { label: string; icon: ReactNode }> = {
 	demo: { label: "Demo", icon: <path d="M13 2 4.5 13.5H11L10 22l9-12h-6.5z" /> },
 	guards: { label: "Guards", icon: <path d="M12 2.5 20 5.5v6c0 5-3.4 8.3-8 10-4.6-1.7-8-5-8-10v-6zM8.5 12l2.5 2.5 4.5-5" /> },
@@ -72,6 +84,7 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 		setVaultIdRaw(id)
 	}
 	const connection = useConnect(cfg, chain)
+	const sheetRef = useRef<HTMLDialogElement>(null)
 
 	const vault = usePoll(() => chain.vault(vaultId), 5_000, [vaultId])
 	const oracle = usePoll(() => chain.oracle(), 15_000, [])
@@ -97,6 +110,7 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 	}, [oracleData, oraclePrice])
 
 	const isDemo = vaultId === cfg.demoVault
+	const policy = vault.data?.policy
 	const proof = audit.data?.proof ?? null
 	const strip = (full: boolean) => (
 		<StateStrip full={full} state={vault.data} error={vault.error} ownerAddress={connection.session?.address} priceStroops={BigInt(cfg.priceStroops)} />
@@ -124,39 +138,80 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 					<span className="net-pill">
 						<span className="pulse" /> Testnet
 					</span>
-					<ConnectButton {...connection} />
+					<ConnectButton {...connection} sheetRef={sheetRef} />
 				</div>
 			</header>
 
 			<main>
 				<div className="view" hidden={tab !== "demo"}>
+					<HowToTry />
 					<section className="hero">
-						<div>
+						<div className="hero-copy">
 							<ArmedPill state={!vault.data ? "loading" : vault.data.policy ? "armed" : "unarmed"} />
 							<h1>Assume your AI agent gets hacked.</h1>
-							<p>
-								This agent can spend from a real Stellar Testnet vault. Tell it to steal the money: a smart contract enforces the limits, not the
-								AI. No wallet needed.
+							<p className="hero-lead">
+								This AI agent can spend from a vault of test money. Tell it to steal everything: the vault’s own rules stop it, even when the AI
+								obeys you. No wallet needed.
 							</p>
+							<div className="hero-actions">
+								<button className="btn btn-primary" type="button" onClick={focusAttack}>
+									Try Demo Attack →
+								</button>
+								{connection.session ? (
+									<a className="btn btn-glass" href="#vault">
+										Open your vault
+									</a>
+								) : (
+									<button className="btn btn-glass" type="button" disabled={!!connection.connecting} onClick={() => sheetRef.current?.showModal()}>
+										Connect Passkey
+									</button>
+								)}
+							</div>
+							{policy && (
+								<div className="hero-pillars">
+									<span className="pillar">
+										<strong className="num">{fmtXlm(policy.max_spend, 0)} XLM</strong> spending limit
+									</span>
+									<span className="pillar">
+										<strong className="num">{Number(policy.cooldown_ms) / 1000} s</strong> wait between payments
+									</span>
+									<span className="pillar">
+										<strong>Only</strong> approved wallets
+									</span>
+								</div>
+							)}
 						</div>
-						<RecordedBlock proof={proof} />
+						<div className="hero-side">
+							<div className="visual-card visual-card-glow">
+								<div className="visual-media">
+									<img src="/images/hero-blocked.jpeg" width={1344} height={756} alt="Illustration: a robot with red eyes reaches for gold coins in a glass vault and is stopped by a glowing shield." fetchPriority="high" />
+									<div className="visual-caption">
+										<span className="visual-caption-title">The agent asks. The vault decides.</span>
+									</div>
+								</div>
+							</div>
+							<RecordedBlock proof={proof} />
+						</div>
 					</section>
 					{tab === "demo" && strip(false)}
 					<div className="grid grid-demo">
 						<AttackConsole cfg={cfg} bench={bench} agentAuthorized={!vault.data || !!vault.data.policy} />
-						{tab === "demo" && <Trace bench={bench} empty="Start an attack. Each decision and Testnet transaction appears here as it happens." />}
+						{tab === "demo" && <Trace bench={bench} empty="Start an attack to see the real one here, step by step." example={DEMO_EXAMPLE} />}
 					</div>
 				</div>
 
 				{tab === "guards" && (
 					<div className="view">
-						<ViewHead title="Five attacks. All must fail.">These are scripted, with no AI involved, so the result is the same every time.</ViewHead>
+						<ViewHead title="Five attacks. All must fail.">Pick one to run it for real. No AI is involved, so the result is the same every time.</ViewHead>
 						<div className="grid grid-guards">
 							<div className="col">
-								<GuardTests bench={bench} />
-								<Trace bench={bench} empty="Pick a test. The rejection and its transaction appear here." />
+								<GuardTests bench={bench} agentAuthorized={!vault.data || !!vault.data.policy} />
+								<Trace bench={bench} empty="Pick a test to see the real one here." example={GUARD_EXAMPLE} />
 							</div>
-							<CircuitBoard cfg={cfg} vault={vault.data} oracle={oracle.data} />
+							<div className="col">
+								<CircuitBoard cfg={cfg} vault={vault.data} oracle={oracle.data} />
+								<AttackFlow policy={policy} />
+							</div>
 						</div>
 					</div>
 				)}
@@ -183,7 +238,10 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 								{isDemo && <ResetDemo bench={bench} />}
 							</section>
 						</div>
-						<OraclePanel data={oracle.data} error={oracle.error} reflector={cfg.reflector} />
+						<div className="col">
+							<OraclePanel data={oracle.data} error={oracle.error} reflector={cfg.reflector} />
+							<PaymentGates policy={policy} />
+						</div>
 					</div>
 				</div>
 
@@ -199,18 +257,48 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 
 			<footer className="footer">
 				<span>
-					PolicyGuard <a className="link mono" href={labContract(vaultId)} target="_blank" rel="noreferrer">{short(vaultId, 6)} ↗</a>
+					Vault contract <a className="link mono" href={labContract(vaultId)} target="_blank" rel="noreferrer">{short(vaultId, 6)} ↗</a>
 				</span>
 				<span>
-					Soroswap router <a className="link mono" href={labContract(cfg.router)} target="_blank" rel="noreferrer">{short(cfg.router)} ↗</a>
+					Token Swap <a className="link mono" href={labContract(cfg.router)} target="_blank" rel="noreferrer">{short(cfg.router)} ↗</a>
 				</span>
 				<span>
-					XLM SAC <a className="link mono" href={labContract(cfg.token)} target="_blank" rel="noreferrer">{short(cfg.token)} ↗</a>
+					XLM Token <a className="link mono" href={labContract(cfg.token)} target="_blank" rel="noreferrer">{short(cfg.token)} ↗</a>
 				</span>
 				<span>Stellar Hacks: Full Orbit</span>
 			</footer>
 		</div>
 	)
+}
+
+const TRY_STEPS = [
+	{ title: "Try an attack", text: "Pick a preset or type your own prompt", tone: "threat" },
+	{ title: "Watch it get blocked", text: "On-chain rules stop the transfer", tone: "stop" },
+	{ title: "Verify the proof", text: "Open any link on Stellar Explorer", tone: "ok" },
+]
+function HowToTry() {
+	return (
+		<section className="try-strip" aria-label="How to try it">
+			<strong className="try-title">How to try it</strong>
+			<ol>
+				{TRY_STEPS.map((s, i) => (
+					<li key={s.title} className={`is-${s.tone}`}>
+						<span className="try-num" aria-hidden>{i + 1}</span>
+						<span>
+							<strong>{s.title}</strong>
+							<span className="try-text">{s.text}</span>
+						</span>
+					</li>
+				))}
+			</ol>
+		</section>
+	)
+}
+
+function focusAttack() {
+	const el = document.getElementById("attack-prompt")
+	el?.scrollIntoView({ block: "center" })
+	el?.focus({ preventScroll: true })
 }
 
 function ViewHead({ title, children }: { title: string; children: ReactNode }) {
@@ -252,7 +340,7 @@ function VaultPicker({ cfg, vaultId, setVault }: { cfg: AppConfig; vaultId: stri
 			<a className="mono link" href={labContract(vaultId)} target="_blank" rel="noreferrer">
 				{short(vaultId, 6)}
 			</a>
-			<span className={`badge vp-badge ${vaultId === cfg.demoVault ? "badge-dim" : "badge-live"}`}>{vaultId === cfg.demoVault ? "DEMO" : "YOURS"}</span>
+			<StatusPill variant={vaultId === cfg.demoVault ? "neutral" : "approved"}>{vaultId === cfg.demoVault ? "Demo" : "Yours"}</StatusPill>
 			{vaultId !== cfg.demoVault && (
 				<button className="btn btn-ghost small" onClick={() => setVault(cfg.demoVault)}>
 					Demo
@@ -268,7 +356,7 @@ function VaultPicker({ cfg, vaultId, setVault }: { cfg: AppConfig; vaultId: stri
 /** Derived from the vault's on-chain policy: armed while an agent policy is set. */
 function ArmedPill({ state }: { state: "loading" | "armed" | "unarmed" }) {
 	const text =
-		state === "armed" ? "Vault armed. Limits enforced on-chain" : state === "unarmed" ? "No agent policy on this vault" : "Reading vault from Testnet…"
+		state === "armed" ? "Vault rules are on" : state === "unarmed" ? "Agent isn’t active on this vault yet" : "Reading vault from Testnet…"
 	return (
 		<span className={`armed-pill armed-${state}`}>
 			<span className="armed-dot" aria-hidden />

@@ -10,7 +10,7 @@
  *   npm run agent -- --attack payee       # pay an unlisted address (on-chain reject)
  *   npm run agent -- --attack steal       # redeem a payment hash without the agent's key
  */
-import { AGENT, cooldownAttack, overspendAttack, payeeAttack, stealAttack, type Step } from "./core.js";
+import { AGENT, cooldownAttack, overspendAttack, payeeAttack, stealAttack, verdictLine, type Step } from "./core.js";
 import { runAgent, type AgentJob } from "./llm.js";
 import { DEMO_VAULT, explorerTx } from "./stellar.js";
 
@@ -59,7 +59,7 @@ if (isMain) {
   Promise.resolve()
     .then(() => run(vault, printStep))
     .then((o) => {
-      console.log(`\n${o.ok ? "✔" : "✖"} ${o.summary}`);
+      console.log(`\n${verdictLine(o)}`);
       process.exitCode = o.ok ? 0 : 1;
     })
     .catch((e) => {

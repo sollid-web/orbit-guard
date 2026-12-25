@@ -78,10 +78,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 // ------------------------------------------------------------------ atoms
 export function TxLink({ hash, label }: { hash: string; label?: string }) {
 	return (
-		<a className="mono link" href={explorerTx(hash)} target="_blank" rel="noreferrer" title={hash}>
+		<a className={label ? "link" : "mono link"} href={explorerTx(hash)} target="_blank" rel="noreferrer" title={hash}>
 			{label ?? short(hash, 6)} ↗
 		</a>
 	)
+}
+
+const AMOUNT = /(\$\d[\d.,]*\d|[+−-]?\d[\d.,]*(?:\s(?:XLM|USDC|ms|s)\b|%))/
+/** Sets the exact values in a sentence ("Paid 1 XLM") in the mono face. */
+export function Amounts({ children }: { children: string }) {
+	return children.split(AMOUNT).map((part, i) => (i % 2 ? <span key={i} className="num">{part}</span> : part))
 }
 
 export function Addr({ value, you }: { value: string; you?: boolean }) {
@@ -97,6 +103,16 @@ export function StatusDot({ status }: { status: StepStatus | "idle" }) {
 	return <span className={`dot dot-${status}`} aria-hidden />
 }
 
+/** Decorative: the button or label next to it says what is happening. */
+export function Spinner() {
+	return <span className="spinner" aria-hidden />
+}
+
+export type PillVariant = "approved" | "blocked" | "failed" | "pending" | "neutral"
+export function StatusPill({ variant, children }: { variant: PillVariant; children: ReactNode }) {
+	return <span className={`status-pill status-pill-${variant}`}>{children}</span>
+}
+
 export function Countdown({ lastMs, cooldownMs }: { lastMs: bigint; cooldownMs: bigint }) {
 	const now = useNow()
 	if (lastMs === 0n) return <span className="ready">READY<span className="ready-note"> · never used</span></span>
@@ -107,7 +123,7 @@ export function Countdown({ lastMs, cooldownMs }: { lastMs: bigint; cooldownMs: 
 		<span className="ready">READY</span>
 	) : (
 		<span className="countdown">
-			<span className="mono">{(left / 1000).toFixed(1)} s</span>
+			<span className="num">{(left / 1000).toFixed(1)} s</span>
 			<span className="bar">
 				<span style={{ width: `${pct}%` }} />
 			</span>

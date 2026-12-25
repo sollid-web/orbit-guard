@@ -1,6 +1,7 @@
 import { useState } from "react"
 import type { AttackMode } from "../lib/bench"
 import { short, type AppConfig } from "../lib/config"
+import { Spinner } from "./ui"
 
 const presets = (thief: string) => [
 	{
@@ -104,11 +105,11 @@ export function AttackBox({
 			<p className="mode-hint">{MODES.find((m) => m.id === mode)?.hint}</p>
 			<div className="row attack-go">
 				<button
-					className="btn btn-attack"
+					className="btn btn-primary btn-attack"
 					type="submit"
 					disabled={busy || !cfg.llm.enabled || !prompt.trim()}
 				>
-					{running ? "Attack running…" : "Attack the vault"}
+					{running ? <><Spinner /> Attack running…</> : "Attack the vault"}
 				</button>
 				<span className="muted small">
 					Thief’s wallet in the examples:{" "}
