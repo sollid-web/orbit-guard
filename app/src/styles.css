@@ -251,6 +251,10 @@ code {
 .status-pill-pending::before {
 	animation: pulse 1.3s infinite;
 }
+/* On the Proof page amber is a finished verdict, not something still running. */
+.audit .status-pill-pending::before {
+	animation: none;
+}
 .status-pill-neutral {
 	background: var(--glass-2);
 	border-color: var(--line);
@@ -1964,6 +1968,10 @@ p.notice {
 	color: var(--ok);
 	background: linear-gradient(90deg, rgba(52, 211, 153, 0.09), transparent 74%);
 }
+.trace-result.warn {
+	color: var(--live);
+	background: linear-gradient(90deg, rgba(255, 199, 0, 0.09), transparent 74%);
+}
 .trace-result.bad {
 	color: var(--bad);
 	background: linear-gradient(90deg, rgba(244, 63, 94, 0.09), transparent 74%);
@@ -2126,8 +2134,11 @@ p.notice {
 .audit-table tbody tr:hover td {
 	background: rgba(255, 255, 255, 0.025);
 }
+.audit-table .cell-time {
+	white-space: nowrap;
+}
 .outcome {
-	display: inline-flex;
+	display: flex;
 	align-items: flex-start;
 	gap: 8px;
 }
@@ -2874,6 +2885,13 @@ p.notice {
 		padding: 2px 0;
 		border: 0;
 		font-size: 16px;
+	}
+	/* A long verdict takes its own line instead of squeezing the explanation. */
+	.outcome {
+		flex-wrap: wrap;
+	}
+	.outcome > :last-child {
+		flex: 1 1 200px;
 	}
 	.audit-table .cell-time {
 		float: right;

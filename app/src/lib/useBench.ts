@@ -37,7 +37,7 @@ export function useBench({ vaultId, traceVisible, onFinished }: { vaultId: strin
 			setResult(r)
 			onFinished()
 			// The trace already ends with this summary; do not cover it with a toast.
-			if (!traceVisibleRef.current) toast({ kind: r.ok ? "ok" : "error", title: r.summary, txHash: Object.values(r.txHashes)[0] })
+			if (!traceVisibleRef.current) toast({ kind: r.ok ? "ok" : r.inconclusive ? "info" : "error", title: r.inconclusive ? `Inconclusive: ${r.inconclusive}` : r.summary, txHash: Object.values(r.txHashes)[0] })
 		} catch (e) {
 			toast({ kind: "error", title: `${label} failed`, detail: e instanceof Error ? e.message : String(e) })
 		} finally {

@@ -73,7 +73,7 @@ function TileGroup({ title, tiles, proof, pass }: { title: string; tiles: Tile[]
 						<span className="score-art">{isGuardArt(t.art) ? <GuardArt name={t.art} /> : <Icon name={t.art} />}</span>
 						<div className="score-body">
 							<strong>{t.title}</strong>
-							<span><Amounts>{t.note}</Amounts></span>
+							<span><Amounts>{t.check.inconclusive ?? t.note}</Amounts></span>
 							<div className="score-links">
 								{t.txs.map(([k, label]) => {
 									const hash = proof.transactions[k]
@@ -81,7 +81,9 @@ function TileGroup({ title, tiles, proof, pass }: { title: string; tiles: Tile[]
 								})}
 							</div>
 						</div>
-						<StatusPill variant={t.check.pass ? "approved" : "blocked"}>{t.check.pass ? pass : "Failed"}</StatusPill>
+						<StatusPill variant={t.check.pass ? "approved" : t.check.inconclusive ? "pending" : "blocked"}>
+							{t.check.pass ? pass : t.check.inconclusive ? "Inconclusive" : "Failed"}
+						</StatusPill>
 					</li>
 				))}
 			</ul>
@@ -102,6 +104,7 @@ const ACTION_LABELS: Record<string, string> = {
 
 const ATTACK_ACTIONS = new Set(["attack", "cooldown", "overspend", "replay", "payee", "steal"])
 function outcome(r: RunResult) {
+	if (r.inconclusive) return `Inconclusive: ${r.inconclusive}`
 	if (!r.ok) return "Failed"
 	if (!ATTACK_ACTIONS.has(r.action)) return "Done"
 	// A prompt attack can also end with the AI never trying: the vault had nothing to block.
@@ -111,7 +114,7 @@ function txLabel(key: string) {
 	if (/Violation$/.test(key)) return "Rejected"
 	if (/^pay/.test(key)) return "Payment"
 	if (/^swap/.test(key)) return "Swap"
-	return { setPolicy: "Limits set", topUp: "Top-up", withdraw: "Withdrawal" }[key] ?? key
+	return { acceptedInCooldown: "Accepted", setPolicy: "Limits set", topUp: "Top-up", withdraw: "Withdrawal" }[key] ?? key
 }
 const runTime = (ts: string) => new Date(ts).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
 
@@ -205,7 +208,7 @@ export function AuditLog({
 									</td>
 									<td>
 										<span className="outcome">
-											<StatusPill variant={r.ok ? "approved" : "blocked"}>{outcome(r)}</StatusPill>
+											<StatusPill variant={r.ok ? "approved" : r.inconclusive ? "pending" : "blocked"}>{outcome(r)}</StatusPill>
 											<span><Amounts>{r.summary}</Amounts></span>
 										</span>
 									</td>

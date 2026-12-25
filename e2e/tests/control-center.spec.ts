@@ -185,6 +185,39 @@ test("repeated live runs share a row, and an attack that failed reads as blocked
 	for (const r of live) await expect(page.locator(`.audit-table a[href$="${r.txHashes.payment}"]`)).toBeVisible()
 })
 
+test("a cooldown run reads as blocked, inconclusive or failed, and an old failure stays failed", async ({ page }) => {
+	const run = (n: number, summary: string, extra: object) => ({ id: String(n), ts: `2026-12-24T0${n}:00:00.000Z`, action: "cooldown", vault: VAULT, ok: false, summary, txHashes: { payment: String(n).repeat(64) }, steps: [], ...extra })
+	const slow = run(4, "Payment #2 expired 3 times before a ledger took it", { inconclusive: "Testnet too slow" })
+	const live = [
+		slow,
+		run(3, "Cooldown guardrail enforced on-chain", { ok: true }),
+		run(2, "Payment #2 was accepted inside the cooldown", { txHashes: { acceptedInCooldown: TX } }),
+		run(1, "payment #2 was accepted — ledger closed after the cooldown elapsed", {}),
+	]
+	await open(page)
+	await page.route("**/api/audit", (r) => r.fulfill({ json: { proof: null, live } }))
+	await page.route("**/api/control/cooldown", (r) =>
+		r.fulfill({
+			contentType: "application/x-ndjson",
+			body: `${JSON.stringify({ type: "step", id: "pay-2", label: "Payment #2 fired", status: "info", detail: "expired" })}\n${JSON.stringify({ type: "done", ...slow })}\n`,
+		}),
+	)
+	await page.goto("/#guards")
+	await page.getByRole("button", { name: /Test cooldown guardrail/ }).click()
+	await expect(page.locator(".trace-result.warn")).toContainText("Inconclusive: Testnet too slow")
+
+	await page.goto("/#proof")
+	await page.reload()
+	const pill = (i: number) => page.locator(".audit-table tbody tr").nth(i).locator(".status-pill")
+	await expect(pill(0)).toHaveText("Inconclusive: Testnet too slow")
+	await expect(pill(0)).toHaveClass(/status-pill-pending/)
+	await expect(pill(1)).toHaveText("Blocked")
+	await expect(pill(2)).toHaveText("Failed")
+	await expect(page.getByRole("link", { name: "Accepted" })).toHaveAttribute("href", new RegExp(TX))
+	await expect(pill(3)).toHaveText("Failed")
+	await expect(pill(3)).toHaveClass(/status-pill-blocked/)
+})
+
 test("on a phone, the bottom bar stays pinned and never covers the end of a page", async ({ page }) => {
 	await page.setViewportSize({ width: 360, height: 740 })
 	await open(page)

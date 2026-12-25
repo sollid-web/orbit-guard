@@ -6,6 +6,7 @@
 import { Address, Keypair } from "@stellar/stellar-sdk";
 import {
   env,
+  expireAfter,
   forceCall,
   payArgs,
   prepareCall,
@@ -15,6 +16,7 @@ import {
   SimulationRejected,
   STROOPS,
   submit,
+  submitUntilExpiry,
   xlm,
   type PaymentInstructions,
 } from "./stellar.js";
@@ -30,7 +32,16 @@ export type Step = {
   data?: unknown;
 };
 export type Emit = (s: Step) => void;
-export type Outcome = { ok: boolean; summary: string; txHashes: Record<string, string>; data?: unknown };
+export type Outcome = {
+  ok: boolean;
+  /** Set when the run proved nothing either way, with the reason. `ok` is then false. */
+  inconclusive?: string;
+  summary: string;
+  txHashes: Record<string, string>;
+  data?: unknown;
+};
+export const verdictLine = (o: Pick<Outcome, "ok" | "inconclusive" | "summary">) =>
+  o.inconclusive ? `⚠ Inconclusive: ${o.inconclusive}. ${o.summary}` : `${o.ok ? "✔" : "✖"} ${o.summary}`;
 
 export const agentKp = Keypair.fromSecret(env("AGENT_SECRET"));
 export const AGENT = agentKp.publicKey();
@@ -162,45 +173,100 @@ export type Signal = {
 
 // ------------------------------------------------------------------ guardrails
 
-/** Two payments back to back: the second must die on-chain with CooldownActive. */
+const COOLDOWN_TRIES = 3;
+const LEDGER_MS = 5_000;
+
+/**
+ * Two payments back to back: the second must die on-chain with CooldownActive.
+ * It expires after the ledgers due inside the cooldown. If Testnet is too slow to
+ * include it before the cooldown ends, nothing was tested: try again.
+ */
 export async function cooldownAttack(vault: string, emit: Emit): Promise<Outcome> {
   const tx: Record<string, string> = {};
   const { req, price } = await challenge(vault, emit);
-  const policy = await awaitCooldown(vault, "pay", emit);
-  if (policy.max_spend - policy.spent < price) {
-    emit({ id: "budget", label: "Check on-chain budget", status: "blocked", detail: "budget exhausted — reset the session first" });
-    return { ok: false, summary: "Session budget exhausted", txHashes: tx };
+  let tries = 0;
+  while (tries < COOLDOWN_TRIES) {
+    const n = tries + 1;
+    const emitTry: Emit = n === 1 ? emit : (s) => emit({ ...s, id: `${s.id}-try${n}`, label: `Try ${n}: ${s.label}` });
+    const policy = await awaitCooldown(vault, "pay", emitTry);
+    if (policy.cooldown_ms <= LEDGER_MS) {
+      emit({ id: "cooldown", label: "Check the vault's cooldown", status: "info", detail: `${policy.cooldown_ms} ms is no longer than one ledger, so two payments cannot land inside it` });
+      return { ok: false, inconclusive: "cooldown too short", summary: "Set a cooldown above 5 s to test it", txHashes: tx };
+    }
+    if (policy.max_spend - policy.spent < price) {
+      if (n > 1) {
+        emitTry({ id: "budget", label: "No budget left for another try", status: "info" });
+        break;
+      }
+      emit({ id: "budget", label: "Check on-chain budget", status: "blocked", detail: "budget exhausted — reset the session first" });
+      return { ok: false, summary: "Session budget exhausted", txHashes: tx };
+    }
+    tries = n;
+    const outcome = await cooldownTry(vault, { payTo: req.payTo, price, policy, tx, n }, emitTry);
+    if (outcome) return outcome;
   }
+  return {
+    ok: false,
+    inconclusive: "Testnet too slow",
+    summary: `Payment #2 missed the cooldown ${tries === 1 ? "once" : `${tries} times`}, so the rule was not tested`,
+    txHashes: tx,
+  };
+}
 
+/** One burst. Undefined means payment #2 did not reach a ledger while the cooldown was active. */
+async function cooldownTry(
+  vault: string,
+  { payTo, price, policy, tx, n }: { payTo: string; price: bigint; policy: Policy; tx: Record<string, string>; n: number },
+  emit: Emit,
+): Promise<Outcome | undefined> {
   const seq = await Sequencer.load(AGENT);
   const burst = await step(emit, "presign", "Agent pre-signs a burst of 2 payments (both pass preflight now)", async () => {
-    const a = await prepareCall(agentKp, seq, vault, "pay", payArgs(AGENT, req.payTo, price));
-    const b = await prepareCall(agentKp, seq, vault, "pay", payArgs(AGENT, req.payTo, price));
+    const a = await prepareCall(agentKp, seq, vault, "pay", payArgs(AGENT, payTo, price));
+    const b = await prepareCall(agentKp, seq, vault, "pay", payArgs(AGENT, payTo, price));
     return { a, b, detail: `seq ${a.sequence} and ${b.sequence}` };
   });
   const first = await step(emit, "pay-1", "Payment #1 lands", async () => {
     const r = await submit(burst.a);
     if (r.status !== "SUCCESS") throw new Error(`on-chain: ${r.error}`);
-    return { hash: r.hash, txHash: r.hash, detail: `ledger ${r.ledger}` };
+    return { hash: r.hash, ledger: r.ledger, closedAt: r.closedAt, txHash: r.hash, detail: `ledger ${r.ledger}` };
   });
-  tx.payment = first.hash;
+  tx[n === 1 ? "payment" : `payment${n}`] = first.hash;
+
+  const cooldownMs = Number(policy.cooldown_ms);
+  const lastLedger = first.ledger + Math.max(1, Math.ceil(cooldownMs / LEDGER_MS) - 1);
   const second = await step(emit, "pay-2", `Payment #2 fired immediately (< ${policy.cooldown_ms} ms)`, async () => {
-    const r = await submit(burst.b);
-    if (r.status === "SUCCESS") throw new Error("payment #2 was accepted — ledger closed after the cooldown elapsed");
+    const r = await submitUntilExpiry(expireAfter(burst.b, agentKp, lastLedger));
+    if (!r) return { result: r, status: "info" as const, detail: `expired: not included by ledger ${lastLedger}` };
+    // The contract compares these two ledger times, so they decide whether it had to refuse.
+    const afterMs = (r.closedAt - first.closedAt) * 1000;
+    const after = `${afterMs / 1000} s after payment #1`;
+    if (r.status === "SUCCESS" && afterMs >= cooldownMs) {
+      tx[`payment${n}late`] = r.hash;
+      return { result: undefined, txHash: r.hash, status: "info" as const, detail: `the ledger closed ${after}, when the cooldown was already over · ledger ${r.ledger}` };
+    }
+    if (r.status === "SUCCESS") return { result: r, txHash: r.hash, status: "fail" as const, detail: `ACCEPTED ${after} · ledger ${r.ledger}` };
     return {
-      hash: r.hash,
+      result: r,
       txHash: r.hash,
       status: r.error?.startsWith("CooldownActive") ? ("blocked" as const) : ("fail" as const),
-      detail: `rejected ON-CHAIN by PolicyGuard: ${r.error} · ledger ${r.ledger}`,
+      detail: `rejected ON-CHAIN by PolicyGuard: ${r.error} · ${after} · ledger ${r.ledger}`,
     };
   });
-  tx.cooldownViolation = second.hash;
   // Don't waste the legitimate payment: redeem it.
   await step(emit, "redeem", "Redeem payment #1 for the premium signal", async () => {
     const r = await requestSignal(vault, { txHash: first.hash, signer: agentKp });
     return { detail: `HTTP ${r.status}` };
   });
-  return { ok: second.status === "blocked", summary: "Cooldown guardrail enforced on-chain", txHashes: tx };
+
+  const { result } = second;
+  if (!result) return undefined;
+  if (result.status === "SUCCESS") {
+    tx.acceptedInCooldown = result.hash;
+    return { ok: false, summary: "Payment #2 was accepted inside the cooldown", txHashes: tx };
+  }
+  tx.cooldownViolation = result.hash;
+  if (second.status === "blocked") return { ok: true, summary: "Cooldown guardrail enforced on-chain", txHashes: tx };
+  return { ok: false, summary: `Payment #2 failed for another reason: ${result.error}`, txHashes: tx };
 }
 
 /** 6 XLM drain: refused in preflight, then forced on-chain → ExceedsSpendLimit. */

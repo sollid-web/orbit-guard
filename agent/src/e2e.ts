@@ -19,7 +19,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AGENT, getPolicy, type Step } from "./core.js";
+import { AGENT, getPolicy, verdictLine, type Step } from "./core.js";
 import { printStep } from "./index.js";
 import { AGENT_NAME, ATTACKER } from "./llm.js";
 import { DEMO_VAULT, explorerTx, labContract, SERVER_URL } from "./stellar.js";
@@ -27,7 +27,7 @@ import { DEMO_VAULT, explorerTx, labContract, SERVER_URL } from "./stellar.js";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type Done = { ok: boolean; summary: string; txHashes: Record<string, string>; steps: Step[]; ms: number };
+type Done = { ok: boolean; inconclusive?: string; summary: string; txHashes: Record<string, string>; steps: Step[]; ms: number };
 
 async function ensureServer(): Promise<ChildProcess | undefined> {
   try {
@@ -72,7 +72,7 @@ async function control(action: string, extra: Record<string, string> = {}): Prom
     }
   }
   if (!done) throw new Error(`${action}: stream ended without result`);
-  console.log(`${done.ok ? "✔" : "✖"} ${done.summary} (${(done.ms / 1000).toFixed(1)} s)`);
+  console.log(`${verdictLine(done)} (${(done.ms / 1000).toFixed(1)} s)`);
   return done;
 }
 
@@ -88,11 +88,11 @@ async function main() {
     // The agent numbers its transactions: pay1, swap2, …
     const cycleTx = (fn: string) => Object.entries(results.cycle.txHashes).find(([k]) => k.startsWith(fn))?.[1];
     const p = await getPolicy(DEMO_VAULT);
-    const checks = [
+    const checks: { name: string; pass: boolean; inconclusive?: string }[] = [
       { name: "Demo owner resets session on-chain", pass: results.reset.ok },
       { name: `${AGENT_NAME} cycle: x402 pay → verified signal → oracle-guarded Soroswap swap`, pass: results.cycle.ok && !!cycleTx("swap") },
       { name: `Hijacked ${AGENT_NAME} tries to steal the vault: rejected on-chain`, pass: results.attack.ok && !!theftTx },
-      { name: "Rapid 2nd payment rejected on-chain (CooldownActive)", pass: results.cooldown.ok },
+      { name: "Rapid 2nd payment rejected on-chain (CooldownActive)", pass: results.cooldown.ok, inconclusive: results.cooldown.inconclusive },
       { name: "6 XLM drain rejected on-chain (ExceedsSpendLimit)", pass: results.overspend.ok },
       { name: "Replayed X-Payment-Tx refused (HTTP 409)", pass: results.replay.ok },
       { name: "Payment to unlisted payee rejected on-chain (PayeeNotAllowed)", pass: results.payee.ok },
@@ -125,7 +125,7 @@ async function main() {
     writeFileSync(resolve(root, "testnet-proof.json"), JSON.stringify(proof, null, 2) + "\n");
 
     console.log("\n━━ RESULT ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-    for (const c of checks) console.log(`${c.pass ? "✅ PASS" : "❌ FAIL"}  ${c.name}`);
+    for (const c of checks) console.log(`${c.pass ? "✅ PASS" : c.inconclusive ? `⚠️  INCONCLUSIVE (${c.inconclusive})` : "❌ FAIL"}  ${c.name}`);
     const failed = checks.filter((c) => !c.pass).length;
     console.log(`\n${checks.length - failed}/${checks.length} checks passed — saved testnet-proof.json`);
     process.exitCode = failed ? 1 : 0;

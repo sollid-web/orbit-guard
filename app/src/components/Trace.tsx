@@ -69,7 +69,7 @@ export function Trace({ bench, empty, example }: { bench: Bench; empty: string; 
 							<StatusDot status={s.status} />
 							<div className="trace-body">
 								<div className="trace-label">
-									<Amounts>{s.label}</Amounts>
+									<span><Amounts>{s.label}</Amounts></span>
 									{s.status === "blocked" && <StatusPill variant="blocked">{blockedBy(s)}</StatusPill>}
 									{s.status === "ok" && s.txHash && <StatusPill variant="approved">Approved</StatusPill>}
 									{s.status === "running" && <StatusPill variant="pending">Pending</StatusPill>}
@@ -85,8 +85,8 @@ export function Trace({ bench, empty, example }: { bench: Bench; empty: string; 
 				</ol>
 			)}
 			{result && (
-				<div className={`trace-result ${result.ok ? "ok" : "bad"}`}>
-					{result.ok ? "✔" : "✖"} <Amounts>{result.summary}</Amounts>
+				<div className={`trace-result ${result.ok ? "ok" : result.inconclusive ? "warn" : "bad"}`}>
+					{result.ok ? "✔" : result.inconclusive ? `⚠ Inconclusive: ${result.inconclusive}.` : "✖"} <Amounts>{result.summary}</Amounts>
 				</div>
 			)}
 		</div>

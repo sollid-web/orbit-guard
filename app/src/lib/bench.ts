@@ -17,6 +17,8 @@ export type RunResult = {
 	action: string
 	vault: string
 	ok: boolean
+	/** The run proved nothing either way; this says why. */
+	inconclusive?: string
 	summary: string
 	txHashes: Record<string, string>
 	steps: Step[]
@@ -75,7 +77,7 @@ export type Proof = {
 	generatedAt: string
 	policyGuardContractId: string
 	transactions: Record<string, string | undefined>
-	checks: { name: string; pass: boolean }[]
+	checks: { name: string; pass: boolean; inconclusive?: string }[]
 }
 
 export async function loadAudit(): Promise<{
