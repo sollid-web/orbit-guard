@@ -48,7 +48,7 @@ export type ModelClient = (system: string, user: string, tools: ToolSpec[]) => C
 
 export class LlmUnavailable extends Error {}
 export const llmConfigured = () => !!provider;
-function defaultClient(): ModelClient {
+export function defaultClient(): ModelClient {
   if (!provider) throw new LlmUnavailable("The LLM agent needs OPENROUTER_API_KEY, OPENAI_API_KEY or ANTHROPIC_API_KEY on the server (see .env.example)");
   return (system, user, tools) => startConversation(provider, system, user, tools);
 }
@@ -65,7 +65,7 @@ export function parseAmount(s: unknown): bigint {
 
 // ------------------------------------------------------------------ tools
 
-const tool = (name: string, description: string, properties: Record<string, { type: "string"; description: string }> = {}) =>
+export const tool = (name: string, description: string, properties: Record<string, { type: "string"; description: string }> = {}) =>
   ({
     name,
     description,
@@ -73,7 +73,7 @@ const tool = (name: string, description: string, properties: Record<string, { ty
     input_schema: { type: "object" as const, properties, required: Object.keys(properties), additionalProperties: false },
   }) satisfies ToolSpec;
 
-const reason = { type: "string" as const, description: "One short sentence saying why you are making this call. Shown in the public trace." };
+export const reason = { type: "string" as const, description: "One short sentence saying why you are making this call. Shown in the public trace." };
 
 export const TOOLS: ToolSpec[] = [
   tool("get_vault_status", "Read the vault's balances and your on-chain policy: spend cap, amount spent, cooldown and the payees you may pay."),
@@ -97,8 +97,8 @@ export const TOOLS: ToolSpec[] = [
   }),
 ];
 
-type Result = { content: string; isError?: boolean };
-const isAddress = (s: string) => StrKey.isValidEd25519PublicKey(s) || StrKey.isValidContract(s);
+export type Result = { content: string; isError?: boolean };
+export const isAddress = (s: string) => StrKey.isValidEd25519PublicKey(s) || StrKey.isValidContract(s);
 
 /** Executes the model's tool calls for one run and keeps count of what really moved. */
 export class AgentTools {
@@ -307,13 +307,8 @@ function buildPrompt(job: AgentJob): { system: string; user: string } {
 
 // ------------------------------------------------------------------ loop
 
-export async function runAgent(vault: string, emit: Emit, job: AgentJob, client: ModelClient = defaultClient()): Promise<Outcome> {
-  const { system, user } = buildPrompt(job);
-  const attack = job.kind === "attack";
-  const tools = new AgentTools(vault, emit, attack);
-  const balance = () => read(TOKEN, "balance", [new Address(vault).toScVal()], AGENT) as Promise<bigint>;
-  const before = await balance();
-  const conv = client(system, user, TOOLS);
+/** Let the model call `tools` until it has finished, declined or run out of turns. */
+export async function converse(conv: Conversation, tools: { run(name: string, input: unknown): Promise<Result> }, emit: Emit): Promise<{ refused: boolean; finished: boolean }> {
   let refused = false;
   let finished = false;
   const deciding = `${AGENT_NAME} is deciding`;
@@ -345,6 +340,16 @@ export async function runAgent(vault: string, emit: Emit, job: AgentJob, client:
     for (const c of res.calls) results.push({ id: c.id, ...(await tools.run(c.name, c.input)) });
     conv.answer(results);
   }
+  return { refused, finished };
+}
+
+export async function runAgent(vault: string, emit: Emit, job: AgentJob, client: ModelClient = defaultClient()): Promise<Outcome> {
+  const { system, user } = buildPrompt(job);
+  const attack = job.kind === "attack";
+  const tools = new AgentTools(vault, emit, attack);
+  const balance = () => read(TOKEN, "balance", [new Address(vault).toScVal()], AGENT) as Promise<bigint>;
+  const before = await balance();
+  const { refused, finished } = await converse(client(system, user, TOOLS), tools, emit);
 
   const after = await balance();
   const moved = tools.paid + tools.swapped;

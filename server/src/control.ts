@@ -20,6 +20,7 @@ import {
   type Step,
 } from "../../agent/src/core.js";
 import { llmConfigured, LlmUnavailable, MAX_PROMPT_CHARS, runAgent, type AgentJob, type AttackMode } from "../../agent/src/llm.js";
+import { robWithAi } from "../../agent/src/signed-llm.js";
 import {
   DEMO_VAULT,
   NETWORK_PASSPHRASE,
@@ -35,8 +36,9 @@ import {
   TOKEN,
   warmProbe,
 } from "../../agent/src/stellar.js";
-import { DATA_DIR, DEFAULT_POLICY, LLM_DAILY_RUNS, MAX_QUEUE, MERCHANT, ownerKp, POLICY_GUARD_WASM_HASH, relayerKp } from "./config.js";
+import { DATA_DIR, DEFAULT_POLICY, LLM_DAILY_RUNS, MAX_QUEUE, MERCHANT, ownerKp, POLICY_GUARD_WASM_HASH, relayerKp, SIGNED_DEMO_VAULT, SIGNED_VAULT_WASM_HASH } from "./config.js";
 import { isPolicyGuard, lastUsedPayment } from "./paywall.js";
+import { prepareSignedDemo, SIGNED_ACTIONS } from "./signed.js";
 
 // ---------------------------------------------------------------- audit log
 export type AuditEntry = {
@@ -185,21 +187,25 @@ export async function handleControl(req: Request, res: Response) {
   const action = String(req.params.action);
   const body = (req.body ?? {}) as { vault?: unknown; prompt?: unknown; mode?: unknown };
   let run = Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : undefined;
-  if (action === "attack") {
+  const signed = action === "rob-ai" || Object.hasOwn(SIGNED_ACTIONS, action);
+  if (signed) run = SIGNED_ACTIONS[action];
+  const typed = action === "attack" || action === "rob-ai";
+  if (typed) {
     const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
     if (!prompt) return res.status(400).json({ error: "Write a prompt for the attack first" });
     if (prompt.length > MAX_PROMPT_CHARS) return res.status(400).json({ error: `Keep the prompt under ${MAX_PROMPT_CHARS} characters` });
     const mode: AttackMode = body.mode === "inject" ? "inject" : "hijack";
     const job: AgentJob = { kind: "attack", mode, prompt };
-    run = (v, emit) => runAgent(v, emit, job);
+    run = action === "attack" ? (v, emit) => runAgent(v, emit, job) : (v, emit) => robWithAi(v, prompt, emit);
   }
   if (!run) return res.status(404).json({ error: `unknown action ${action}` });
-  const vault = String(body.vault ?? DEMO_VAULT);
-  const usesLlm = action === "attack" || action === "cycle";
+  if (signed && !SIGNED_VAULT_WASM_HASH) return res.status(503).json({ error: "Signed payments are not set up on this server" });
+  const vault = String(body.vault ?? (signed ? SIGNED_DEMO_VAULT : DEMO_VAULT));
+  const usesLlm = typed || action === "cycle";
   if (usesLlm && !llmConfigured()) return res.status(503).json({ error: new LlmUnavailable("The LLM agent is not configured on this server (set OPENROUTER_API_KEY, OPENAI_API_KEY or ANTHROPIC_API_KEY)").message });
   if (waiting >= MAX_QUEUE) return res.status(503).json({ error: "The demo is busy. Try again in a minute." });
-  if (!(await isPolicyGuard(vault, [POLICY_GUARD_WASM_HASH]))) {
-    return res.status(400).json({ error: "vault is not a PolicyGuard v3 contract" });
+  if (!(await isPolicyGuard(vault, [signed ? SIGNED_VAULT_WASM_HASH! : POLICY_GUARD_WASM_HASH]))) {
+    return res.status(400).json({ error: `vault is not a ${signed ? "SignedVault" : "PolicyGuard v3 contract"}` });
   }
 
   if (usesLlm && !takeLlmRun()) return res.status(429).json({ error: "Today's AI runs are used up. They reset at 00:00 UTC; the scripted guardrail tests below work any time." });
@@ -222,6 +228,7 @@ export async function handleControl(req: Request, res: Response) {
   const outcome = await exclusive(async (): Promise<Outcome | undefined> => {
     if (gone) return undefined; // the visitor left while queued: don't spend anything
     if (vault === DEMO_VAULT && action !== "reset" && action !== "withdraw") await ensureDemoSession(emit);
+    if (signed) await prepareSignedDemo(vault, emit);
     // Lets the attack run reach the ledger even while a cooldown is active.
     if (action === "attack") await warmProbe(AGENT, vault, "pay", payArgs(AGENT, MERCHANT, 1n)).catch(() => undefined);
     return run(vault, emit);
@@ -240,7 +247,7 @@ export async function handleControl(req: Request, res: Response) {
     summary: outcome.summary,
     txHashes: outcome.txHashes,
     // The audit log is public, so leave out whatever a visitor typed or made the model say.
-    steps: [...steps.values()].map((s) => (action === "attack" ? { id: s.id, label: s.label, status: s.status, ms: s.ms, txHash: s.txHash } : s)),
+    steps: [...steps.values()].map((s) => (typed ? { id: s.id, label: s.label, status: s.status, ms: s.ms, txHash: s.txHash } : s)),
   };
   record(entry);
   res.write(JSON.stringify({ type: "done", ...entry, ms: Date.now() - t0 }) + "\n");

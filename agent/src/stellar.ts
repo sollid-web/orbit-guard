@@ -202,6 +202,10 @@ export type Submitted = {
   /** Close time of that ledger (unix seconds): the clock the contract sees. */
   closedAt: number;
   error?: string;
+  /** Contract error number, when a contract refused it. */
+  code?: number;
+  /** Set when it failed because a signature the contract asked for was missing. */
+  unsigned?: boolean;
   returnValue?: unknown;
 };
 
@@ -216,19 +220,25 @@ function findContractError(vals: xdr.ScVal[]): number | undefined {
   return undefined;
 }
 
+/** True if the ledger refused the call because somebody it needed had not signed. */
+function hasAuthError(vals: xdr.ScVal[]): boolean {
+  return vals.some((v) => (v.type === "scvError" && v.error.type === "sceAuth") || (v.type === "scvVec" && hasAuthError(v.vec ?? [])));
+}
+
 type Found = rpc.Api.GetSuccessfulTransactionResponse | rpc.Api.GetFailedTransactionResponse;
 function settled(hash: string, res: Found): Submitted {
   const base = { hash, ledger: res.ledger, closedAt: Number(res.createdAt) };
   if (res.status === rpc.Api.GetTransactionStatus.SUCCESS) {
     return { ...base, status: "SUCCESS", returnValue: res.returnValue ? scValToNative(res.returnValue) : undefined };
   }
+  const events = (res.diagnosticEventsXdr ?? []).map((d) => [...d.event.body.v0.topics, d.event.body.v0.data]);
   let code: number | undefined;
-  for (const d of res.diagnosticEventsXdr ?? []) {
-    const body = d.event.body.v0;
-    code = findContractError([...body.topics, body.data]);
+  for (const vals of events) {
+    code = findContractError(vals);
     if (code !== undefined) break;
   }
-  return { ...base, status: "FAILED", error: code !== undefined ? `${GUARD_ERRORS[code] ?? "Unknown"} (#${code})` : res.resultXdr.result.type };
+  const unsigned = code === undefined && events.some(hasAuthError);
+  return { ...base, status: "FAILED", code, unsigned, error: code !== undefined ? `${GUARD_ERRORS[code] ?? "Unknown"} (#${code})` : res.resultXdr.result.type };
 }
 
 /** Submit and wait for the final on-chain result. */

@@ -72,7 +72,8 @@ export type VerifiedPayment = {
   agent: string;
   to: string;
   amount: string;
-  sessionSpent: string;
+  /** PolicyGuard only: a SignedVault has no session. */
+  sessionSpent?: string;
   paidAtMs: string;
   ageSeconds: number;
 };
@@ -107,7 +108,7 @@ export async function verifyPayment(hash: string, sigB64?: string): Promise<Veri
     if (!(await isPolicyGuard(vault))) continue;
 
     const [, agent, to] = topics as [string, string, string];
-    const data = scValToNative(body.data) as { amount: bigint; spent: bigint; timestamp_ms: bigint };
+    const data = scValToNative(body.data) as { amount: bigint; spent?: bigint; timestamp_ms: bigint };
     if (to !== MERCHANT) {
       mismatch = `Payment went to ${to}, expected ${MERCHANT}`;
       continue;
@@ -129,7 +130,7 @@ export async function verifyPayment(hash: string, sigB64?: string): Promise<Veri
       agent,
       to,
       amount: data.amount.toString(),
-      sessionSpent: data.spent.toString(),
+      sessionSpent: data.spent?.toString(),
       paidAtMs: data.timestamp_ms.toString(),
       ageSeconds: ageS,
     };

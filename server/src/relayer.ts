@@ -5,14 +5,16 @@
  * It is deliberately NOT an open relayer. It only pays for:
  *   - deploying a smart account from the approved Wasm (passkey sign-up)
  *   - owner calls on a PolicyGuard vault (set_policy / revoke / transfer_ownership / withdraw)
- *   - native-XLM transfers whose destination is a PolicyGuard vault (funding)
+ *   - owner calls on a SignedVault (sign_payment / cancel / cancel_all / transfer_ownership / withdraw)
+ *   - native-XLM transfers whose destination is one of these vaults (funding)
  */
 import { Address, BASE_FEE, Operation, rpc, type Transaction, TransactionBuilder, xdr } from "@stellar/stellar-sdk";
 import { NETWORK_PASSPHRASE, rpcServer, TOKEN } from "../../agent/src/stellar.js";
-import { relayerKp, SMART_ACCOUNT_WASM_HASH } from "./config.js";
+import { relayerKp, SIGNED_VAULT_WASM_HASH, SMART_ACCOUNT_WASM_HASH } from "./config.js";
 import { isPolicyGuard } from "./paywall.js";
 
 const OWNER_FNS = new Set(["set_policy", "revoke", "transfer_ownership", "withdraw"]);
+const SIGNED_OWNER_FNS = new Set(["sign_payment", "cancel", "cancel_all", "transfer_ownership", "withdraw"]);
 const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 
 export class RelayRefused extends Error {}
@@ -29,6 +31,7 @@ async function allowed(func: xdr.HostFunction): Promise<string> {
     const call = func.invokeContract;
     const target = Address.fromScAddress(call.contractAddress).toString();
     const fn = call.functionName.toString();
+    if (SIGNED_VAULT_WASM_HASH && SIGNED_OWNER_FNS.has(fn) && (await isPolicyGuard(target, [SIGNED_VAULT_WASM_HASH]))) return `SignedVault.${fn}`;
     if (OWNER_FNS.has(fn) && (await isPolicyGuard(target))) return `PolicyGuard.${fn}`;
     if (target === TOKEN && fn === "transfer" && call.args.length === 3) {
       const to = call.args[1];

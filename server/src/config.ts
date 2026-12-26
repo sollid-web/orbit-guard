@@ -21,6 +21,11 @@ export const ACCEPTED_WASM_HASHES = (process.env.POLICY_GUARD_ACCEPTED_WASM_HASH
   .map((s) => s.trim())
   .filter(Boolean);
 
+/** SignedVault build and demo vault. Without them the app has no signed-payments page. */
+export const SIGNED_VAULT_WASM_HASH = process.env.SIGNED_VAULT_WASM_HASH || undefined;
+export const SIGNED_DEMO_VAULT = (SIGNED_VAULT_WASM_HASH && process.env.SIGNED_VAULT_CONTRACT_ID) || undefined;
+if (SIGNED_VAULT_WASM_HASH) ACCEPTED_WASM_HASHES.push(SIGNED_VAULT_WASM_HASH);
+
 /** Smart-account build the relayer will sponsor deployments for. */
 export const SMART_ACCOUNT_WASM_HASH = env("SMART_ACCOUNT_WASM_HASH");
 export const WEBAUTHN_VERIFIER_ID = env("WEBAUTHN_VERIFIER_ID");

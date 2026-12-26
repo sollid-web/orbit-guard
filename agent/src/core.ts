@@ -58,7 +58,7 @@ type Policy = {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Run `fn` as a timed step. `fn` may return detail/tx/status overrides. */
-async function step<T>(
+export async function step<T>(
   emit: Emit,
   id: string,
   label: string,
