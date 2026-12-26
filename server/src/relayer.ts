@@ -49,17 +49,22 @@ async function allowed(func: xdr.HostFunction): Promise<string> {
  * The relayer is the transaction source, so any auth entry with
  * source-account credentials would be authorized by the relayer's own
  * signature. Only accept entries signed by someone else (address
- * credentials), never for the relayer's address, and require at least one:
+ * credentials, V1 or V2), never for the relayer's address, and require at least one:
  * with `auth: []`, prepareTransaction would fill in source-account entries
  * from simulation and the relayer would authorize the call itself.
  */
 export function assertCallerSigned(auth: xdr.SorobanAuthorizationEntry[]) {
   if (auth.length === 0) throw new RelayRefused("Relayed calls must carry the caller's signed auth entries");
   for (const entry of auth) {
-    if (entry.credentials.type !== "sorobanCredentialsAddress") {
-      throw new RelayRefused("Source-account auth entries are not accepted by this relayer");
-    }
-    const who = Address.fromScAddress(entry.credentials.address.address).toString();
+    // Passkey smart accounts sign V2 credentials (CAP-71); classic keys still sign V1.
+    const cred =
+      entry.credentials.type === "sorobanCredentialsAddress"
+        ? entry.credentials.address
+        : entry.credentials.type === "sorobanCredentialsAddressV2"
+          ? entry.credentials.addressV2
+          : null;
+    if (!cred) throw new RelayRefused("Only address-signed auth entries are accepted by this relayer");
+    const who = Address.fromScAddress(cred.address).toString();
     if (who === relayerKp.publicKey()) throw new RelayRefused("Relayer cannot authorize calls on its own behalf");
   }
 }

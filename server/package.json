@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "tsx --env-file-if-exists=../.env src/index.ts",
+    "test": "tsx --env-file=../.env.example --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
