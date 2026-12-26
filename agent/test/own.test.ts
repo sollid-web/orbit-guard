@@ -44,6 +44,14 @@ test("create needs no vault; everything that spends does", () => {
   for (const c of [["status"], ["pay", SHOP, "1"], ["buy"], ["attack", "payee"], ["ai"]]) assert.throws(() => parseCommand(c), /--vault/);
 });
 
+test("a locked vault has its own commands", () => {
+  assert.deepEqual(parseCommand(["use", "3", "--vault", VAULT]), { name: "use", args: ["3"], vault: VAULT, force: false });
+  assert.equal(parseCommand(["signed", "--vault", VAULT]).name, "signed");
+  assert.throws(() => parseCommand(["use", "--vault", VAULT]), /number/);
+  assert.throws(() => parseCommand(["use", "-3", "--vault", VAULT]), /number/);
+  assert.throws(() => parseCommand(["signed"]), /--vault/);
+});
+
 test("mistakes are caught before anything is signed", () => {
   assert.throws(() => parseCommand([]), /create/);
   assert.throws(() => parseCommand(["drain", "--vault", VAULT]), /drain/);

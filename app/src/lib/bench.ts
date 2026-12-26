@@ -35,6 +35,10 @@ export type BenchAction =
 	| "replay"
 	| "reset"
 	| "withdraw"
+	| "rob"
+	| "rob-ai"
+	| "signed-buy"
+	| "signed-twice"
 
 export async function runBench(
 	action: BenchAction,

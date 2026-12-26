@@ -10,13 +10,14 @@ import { IndexedDBStorage, SmartAccountKit } from "smart-account-kit"
 import type { Chain } from "./chain"
 import { SERVER_URL, type AppConfig } from "./config"
 
-export type OwnerMethod = "set_policy" | "revoke" | "transfer_ownership" | "withdraw"
+export type OwnerMethod = "set_policy" | "revoke" | "transfer_ownership" | "withdraw" | "sign_payment" | "cancel" | "cancel_all"
 
 export interface OwnerSession {
 	kind: "wallet" | "passkey"
 	address: string
 	label: string
-	invoke(vault: string, method: OwnerMethod, args: Record<string, unknown>): Promise<string>
+	/** `wasmHash` says which kind of vault it is; PolicyGuard when left out. */
+	invoke(vault: string, method: OwnerMethod, args: Record<string, unknown>, wasmHash?: string): Promise<string>
 	fund(vault: string, amountXlm: number): Promise<string>
 	disconnect(): Promise<void>
 }
@@ -24,13 +25,13 @@ export interface OwnerSession {
 type Methods = Record<string, (args: Record<string, unknown>) => Promise<contract.AssembledTransaction<unknown>>>
 
 const clients = new Map<string, Promise<contract.Client>>()
-function policyGuardClient(cfg: AppConfig, vault: string, publicKey: string, signTransaction?: contract.ClientOptions["signTransaction"]) {
+function policyGuardClient(cfg: AppConfig, vault: string, publicKey: string, signTransaction?: contract.ClientOptions["signTransaction"], wasmHash = cfg.policyGuardWasmHash) {
 	const key = `${vault}:${publicKey}`
 	if (!clients.has(key)) {
 		clients.set(
 			key,
 			contract.Client.fromWasmHash(
-				cfg.policyGuardWasmHash,
+				wasmHash,
 				{ contractId: vault, rpcUrl: cfg.rpcUrl, networkPassphrase: cfg.networkPassphrase, publicKey, signTransaction },
 				"hex",
 			),
@@ -67,8 +68,8 @@ export async function connectWallet(cfg: AppConfig, chain: Chain): Promise<Owner
 		kind: "wallet",
 		address,
 		label: "Browser wallet",
-		async invoke(vault, method, args) {
-			const client = (await policyGuardClient(cfg, vault, address, signTransaction)) as unknown as Methods
+		async invoke(vault, method, args, wasmHash) {
+			const client = (await policyGuardClient(cfg, vault, address, signTransaction, wasmHash)) as unknown as Methods
 			const tx = await client[method]!(args)
 			const sent = await tx.signAndSend()
 			const hash = sent.sendTransactionResponse?.hash
@@ -122,10 +123,10 @@ function passkeySession(cfg: AppConfig, k: SmartAccountKit, contractId: string):
 		kind: "passkey",
 		address: contractId,
 		label: "Passkey smart account",
-		async invoke(vault, method, args) {
+		async invoke(vault, method, args, wasmHash) {
 			// Simulate with the relayer as source; the passkey signs only the
 			// owner's auth entry and the relayer pays the fee.
-			const client = (await policyGuardClient(cfg, vault, cfg.relayer)) as unknown as Methods
+			const client = (await policyGuardClient(cfg, vault, cfg.relayer, undefined, wasmHash)) as unknown as Methods
 			const tx = await client[method]!(args)
 			const res = await k.signAndSubmit(tx)
 			if (!res.success) throw new Error(res.error.message)
@@ -164,8 +165,8 @@ export async function friendbot(address: string) {
 	if (!res.ok && res.status !== 400) throw new Error(`Friendbot answered ${res.status}`)
 }
 
-export async function deployVault(owner: string): Promise<{ contractId: string; txHash?: string }> {
-	const res = await fetch(`${SERVER_URL}/api/vaults`, {
+export async function deployVault(owner: string, kind: "vaults" | "signed-vaults" = "vaults"): Promise<{ contractId: string; txHash?: string }> {
+	const res = await fetch(`${SERVER_URL}/api/${kind}`, {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ owner }),

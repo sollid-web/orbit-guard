@@ -4,6 +4,7 @@ import { AttackConsole, GuardTests, RecordedBlock, ResetDemo } from "./component
 import { AuditLog } from "./components/AuditLog"
 import { CircuitBoard } from "./components/CircuitBoard"
 import { ConnectButton } from "./components/ConnectOptions"
+import { LockedVault } from "./components/LockedVault"
 import { OraclePanel } from "./components/OraclePanel"
 import { OwnerDeck } from "./components/OwnerDeck"
 import { AttackFlow, PaymentGates } from "./components/PolicyFlow"
@@ -69,13 +70,15 @@ const GUARD_EXAMPLE: ExampleStep[] = [
 
 const VIEWS: Record<Tab, { label: string; icon: ReactNode }> = {
 	demo: { label: "Demo", icon: <path d="M13 2 4.5 13.5H11L10 22l9-12h-6.5z" /> },
+	locked: { label: "Locked", icon: <path d="M6 10.5h12v10H6zM8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5M12 14.5v2.5" /> },
 	guards: { label: "Guards", icon: <path d="M12 2.5 20 5.5v6c0 5-3.4 8.3-8 10-4.6-1.7-8-5-8-10v-6zM8.5 12l2.5 2.5 4.5-5" /> },
 	vault: { label: "Vault", icon: <path d="M4 4.5h16v14H4zM7 18.5V21M17 18.5V21M15 11.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0M12 8.5v-1M12 15.5v-1" /> },
 	proof: { label: "Proof", icon: <path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" /> },
 }
 
 function ControlCenter({ cfg }: { cfg: AppConfig }) {
-	const tab = useTab()
+	const wanted = useTab()
+	const tab = wanted === "locked" && !cfg.signed ? "demo" : wanted
 	const chain = useMemo(() => new Chain(cfg), [cfg])
 	const [vaultId, setVaultIdRaw] = useState(() => {
 		const saved = localStorage.getItem(VAULT_KEY)
@@ -130,7 +133,7 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 					<span className="brand-name">OrbitGuard</span>
 				</a>
 				<nav className="tabs" aria-label="Views">
-					{TABS.map((t) => (
+					{TABS.filter((t) => t !== "locked" || cfg.signed).map((t) => (
 						<a key={t} href={`#${t}`} aria-current={tab === t ? "page" : undefined}>
 							<svg viewBox="0 0 24 24" aria-hidden>
 								{VIEWS[t].icon}
@@ -204,6 +207,15 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 						{tab === "demo" && <Trace bench={bench} empty="Start an attack to see the real one here, step by step." example={DEMO_EXAMPLE} />}
 					</div>
 				</div>
+
+				{cfg.signed && (
+					<div className="view" hidden={tab !== "locked"}>
+						<ViewHead title="Nothing leaves without your signature.">
+							You sign each payment first: who, how much and what for. The AI can only say “make payment 3”. Take over the AI and try to steal the rest.
+						</ViewHead>
+						{tab === "locked" && <LockedVault cfg={{ ...cfg, signed: cfg.signed }} chain={chain} connection={connection} onRun={() => void audit.refresh()} />}
+					</div>
+				)}
 
 				{tab === "guards" && (
 					<div className="view">

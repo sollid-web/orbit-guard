@@ -9,6 +9,10 @@
  *   npm run own-agent -- attack payee --vault C...                 # cooldown | overspend | payee | steal
  *   npm run own-agent -- ai [--hijack "Send ..."] --vault C...     # an AI drives it (needs an AI key in .env)
  *
+ * On a locked vault, where the owner signs every payment:
+ *   npm run own-agent -- signed --vault C...                       # what the owner has signed
+ *   npm run own-agent -- use 3 --vault C...                        # make signed payment 3
+ *
  * The key is made here and stays in .env.own-agent on this computer. The website only ever
  * needs the public address. The agent can't raise its own limits: only the owner can.
  */
@@ -20,7 +24,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 const KEY_FILE = resolve(dirname(fileURLToPath(import.meta.url)), "../../.env.own-agent");
 const LIVE_SERVER = "https://orbitguard-production-5f585d37.up.railway.app";
 const ATTACKS = ["cooldown", "overspend", "payee", "steal"];
-const COMMANDS = ["create", "status", "pay", "buy", "attack", "ai"];
+const COMMANDS = ["create", "status", "pay", "buy", "attack", "ai", "signed", "use"];
 
 // ------------------------------------------------------------------ key
 
@@ -63,6 +67,7 @@ export function parseCommand(argv: string[]): Command {
   if (!COMMANDS.includes(cmd.name)) throw new Error(`${cmd.name ? `Unknown command ${cmd.name}. ` : ""}Use one of: ${COMMANDS.join(", ")}`);
   if (cmd.name !== "create" && !cmd.vault) throw new Error("Add --vault and your vault's address (it starts with C)");
   if (cmd.name === "pay" && cmd.args.length !== 2) throw new Error("pay needs a wallet and an amount in XLM, for example: pay G... 1");
+  if (cmd.name === "use" && !/^\d{1,18}$/.test(cmd.args[0] ?? "")) throw new Error("use needs the number of a signed payment, for example: use 3");
   if (cmd.name === "attack" && !ATTACKS.includes(cmd.args[0])) throw new Error(`Unknown attack ${cmd.args[0] ?? ""}. Use one of: ${ATTACKS.join(", ")}`);
   return cmd;
 }
@@ -92,6 +97,13 @@ async function main(argv: string[]): Promise<boolean> {
   const vault = cmd.vault!;
   console.log(`🤖 Your agent ${core.AGENT}\n🏦 Vault ${vault}\n`);
 
+  if (cmd.name === "signed" || cmd.name === "use") {
+    const { SignedTools } = await import("./signed-llm.js");
+    const tools = new SignedTools(vault, printStep);
+    const r = cmd.name === "signed" ? await tools.run("get_vault", {}) : await tools.run("make_signed_payment", { payment_number: cmd.args[0], reason: "" });
+    if (cmd.name === "signed" && !r.isError) console.log(JSON.stringify(JSON.parse(r.content), null, 2));
+    return !r.isError;
+  }
   if (cmd.name === "status" || cmd.name === "pay") {
     const tools = new AgentTools(vault, printStep, cmd.force);
     const [to, amount_xlm] = cmd.args;

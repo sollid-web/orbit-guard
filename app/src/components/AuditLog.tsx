@@ -102,15 +102,19 @@ const ACTION_LABELS: Record<string, string> = {
 	payee: "Paying an unknown wallet",
 	steal: "Using a stolen receipt",
 	withdraw: "Owner withdraw",
+	rob: "Robbing the locked vault",
+	"rob-ai": "Prompt attack, locked vault",
+	"signed-buy": "Making a signed payment",
+	"signed-twice": "Using a signed payment twice",
 }
 
-const ATTACK_ACTIONS = new Set(["attack", "cooldown", "overspend", "replay", "payee", "steal"])
+const ATTACK_ACTIONS = new Set(["attack", "cooldown", "overspend", "replay", "payee", "steal", "rob", "rob-ai", "signed-twice"])
 function outcome(r: RunResult) {
 	if (r.inconclusive) return `Inconclusive: ${r.inconclusive}`
 	if (!r.ok) return "Failed"
 	if (!ATTACK_ACTIONS.has(r.action)) return "Done"
 	// A prompt attack can also end with the AI never trying: the vault had nothing to block.
-	return r.action === "attack" && !/^PolicyGuard stopped/.test(r.summary) ? "Contained" : "Blocked"
+	return (r.action === "attack" || r.action === "rob-ai") && !/^(PolicyGuard|SignedVault) stopped/.test(r.summary) ? "Contained" : "Blocked"
 }
 const runTime = (ts: string) => new Date(ts).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
 

@@ -1,0 +1,61 @@
+/* Locked tab: rob the vault, and the payments its owner signed. */
+.locked-balance {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 6px 10px;
+	margin: 0 0 14px;
+	font-size: 18px;
+}
+.locked-balance .num {
+	font-size: 34px;
+	color: var(--text);
+}
+.locked-tests,
+.locked-stop {
+	flex-wrap: wrap;
+	margin-top: 14px;
+}
+.signed-list {
+	display: grid;
+	gap: 8px;
+	margin: 0 0 16px;
+	padding: 0;
+	list-style: none;
+}
+.signed-list li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 12px;
+	padding: 10px 14px;
+	border: 1px solid rgba(255, 255, 255, 0.055);
+	border-radius: 10px;
+	background: var(--well);
+	box-shadow: var(--inset);
+}
+.signed-list li > div {
+	display: grid;
+	flex: 1 1 200px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.sign-form,
+.sign-more {
+	display: grid;
+	gap: 12px;
+}
+.sign-form h3,
+.sign-form p {
+	margin: 0;
+}
+.sign-form label {
+	display: grid;
+	gap: 4px;
+}
+.sign-form select {
+	width: 100%;
+}
+.sign-more {
+	margin-top: 8px;
+}

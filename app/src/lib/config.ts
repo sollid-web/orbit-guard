@@ -18,6 +18,8 @@ export type AppConfig = {
 	relayer: string
 	priceStroops: string
 	policyGuardWasmHash: string
+	/** Owner-signed payments. Missing or null when the server has none. */
+	signed?: { wasmHash: string; demoVault: string | null } | null
 	token: string
 	quoteToken: string
 	router: string

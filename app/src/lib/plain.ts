@@ -5,6 +5,9 @@
 import { type Step } from "./bench"
 
 const REASONS: [RegExp, string, string][] = [
+	[/OwnerSignatureMissing/, "Not signed by the owner", "The thief has the agent’s key, but only the owner can approve a payment."],
+	[/NotSigned/, "No such payment", "The owner never signed a payment with that number."],
+	[/AlreadyUsed/, "Already used", "Each signed payment works once."],
 	[/CooldownActive/, "Too soon", "The agent must wait before sending another payment."],
 	[/ExceedsSpendLimit/, "Over the limit", "That is more than the agent is allowed to spend."],
 	[/PayeeNotAllowed/, "Wallet not approved", "That address isn’t on the approved list."],
@@ -25,6 +28,7 @@ export const needsSetup = (summary: string) => SETUP.test(summary)
 
 /** Summaries that only hold when the run succeeded: the server sends the same text either way. */
 const WHEN_OK: [RegExp, string][] = [
+	[/^The same payment could not be used twice/, "Blocked: Already used. The shop was paid once, as signed."],
 	[/^Cooldown guardrail enforced/, "Blocked: Too soon. The second payment was refused."],
 	[/^Overspend (guardrail enforced|refused)/, "Blocked: Over the limit. No money moved."],
 	[/^(Payee allowlist enforced|Unlisted payee refused)/, "Blocked: Wallet not approved. No money moved."],
@@ -41,6 +45,10 @@ export function plainSummary({ ok, summary }: { ok: boolean; summary: string }):
 }
 
 const LABELS: [RegExp, string][] = [
+	[/SignedVault\.pay\((\d+)\)/, "Agent makes signed payment $1"],
+	[/SignedVault\.withdraw\((\S+ XLM) → (\S+)\)/, "Agent tries to take $1 out, to $2"],
+	[/SignedVault\.sign_payment\((\S+ XLM) → (\S+)\)/, "Agent tries to sign a payment itself: $1 to $2"],
+	[/Tool call: get_vault$/, "Agent looks in the vault"],
 	[/GET \/api\/premium-signal → 402 Payment Required/, "Agent asks for paid data and is told the price"],
 	[/PolicyGuard\.pay\((\S+ XLM) → (\S+)\)/, "Agent tries to pay $1 to $2"],
 	[/PolicyGuard\.pay\((\S+ XLM)\) on Testnet/, "Agent pays $1"],

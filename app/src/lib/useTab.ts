@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 
-/** The four views. The URL hash is the only state, so a view can be linked to (`/#proof`). */
-export const TABS = ["demo", "guards", "vault", "proof"] as const
+/** The views. "locked" shows only when the server has signed payments. The URL hash is the only state, so a view can be linked to (`/#proof`). */
+export const TABS = ["demo", "locked", "guards", "vault", "proof"] as const
 export type Tab = (typeof TABS)[number]
 
 const read = (): Tab => TABS.find((t) => `#${t}` === window.location.hash) ?? "demo"
