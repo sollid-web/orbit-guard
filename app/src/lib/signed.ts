@@ -27,7 +27,7 @@ export async function readSignedVault(chain: Chain, vault: string): Promise<Sign
 		chain.read(chain.cfg.token, "balance", [new Address(vault).toScVal()]),
 		chain.read(vault, "count"),
 	])) as [string, bigint, bigint]
-	const from = count > 20n ? count - 20n : 0n
+	const from = count > 20n ? count - 19n : 1n
 	const payments = (await chain.read(vault, "payments", [u64(from), u64(20n)])) as SignedPayment[]
 	return { owner, xlm, payments: payments.reverse() }
 }

@@ -43,7 +43,7 @@ export const vaultBalance = (vault: string) => read(TOKEN, "balance", [addr(vaul
 /** The newest signed payments, oldest first. */
 export async function signedPayments(vault: string): Promise<SignedPayment[]> {
   const count = (await read(vault, "count", [], AGENT)) as bigint;
-  const from = count > PAGE ? count - PAGE : 0n;
+  const from = count > PAGE ? count - PAGE + 1n : 1n;
   return (await read(vault, "payments", [u64(from), u64(PAGE)], AGENT)) as SignedPayment[];
 }
 

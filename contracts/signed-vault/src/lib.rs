@@ -40,8 +40,8 @@ pub const MAX_PAGE: u64 = 20;
 pub enum DataKey {
     Owner,
     Token,
-    /// Number the next signed payment gets.
-    NextId,
+    /// Number of the newest signed payment. The first one is 1.
+    Last,
     /// Payments below this number were stopped by `cancel_all` or a change of owner.
     FirstOpen,
     Payment(u64),
@@ -177,7 +177,7 @@ fn save(env: &Env, p: &Payment) {
 }
 
 fn stop_all(env: &Env) {
-    let below = number(env, &DataKey::NextId);
+    let below = number(env, &DataKey::Last) + 1;
     env.storage().instance().set(&DataKey::FirstOpen, &below);
     bump_instance(env);
     AllCancelled { below }.publish(env);
@@ -230,8 +230,8 @@ impl SignedVault {
         {
             return Err(Error::InvalidTerms);
         }
-        let id = number(&env, &DataKey::NextId);
-        env.storage().instance().set(&DataKey::NextId, &(id + 1));
+        let id = number(&env, &DataKey::Last) + 1;
+        env.storage().instance().set(&DataKey::Last, &id);
         save(
             &env,
             &Payment {
@@ -360,7 +360,8 @@ impl SignedVault {
 
     /// Up to `limit` payments, oldest first, starting at number `from`.
     pub fn payments(env: Env, from: u64, limit: u64) -> Vec<Payment> {
-        let end = number(&env, &DataKey::NextId).min(from.saturating_add(limit.min(MAX_PAGE)));
+        let from = from.max(1);
+        let end = (number(&env, &DataKey::Last) + 1).min(from.saturating_add(limit.min(MAX_PAGE)));
         let mut out = Vec::new(&env);
         for id in from..end {
             if let Some(p) = load(&env, id) {
@@ -370,9 +371,9 @@ impl SignedVault {
         out
     }
 
-    /// How many payments the owner has signed so far. Also the next one's number.
+    /// How many payments the owner has signed so far. Also the newest one's number.
     pub fn count(env: Env) -> u64 {
-        number(&env, &DataKey::NextId)
+        number(&env, &DataKey::Last)
     }
 
     pub fn owner(env: Env) -> Address {

@@ -3,7 +3,7 @@ extern crate std;
 
 use super::*;
 use soroban_sdk::{
-    Address, Env, IntoVal, String,
+    Address, Env, IntoVal, String, Val, Vec,
     testutils::{Address as _, Ledger, MockAuth, MockAuthInvoke},
     token::{StellarAssetClient, TokenClient},
 };
@@ -64,6 +64,18 @@ impl Setup<'_> {
             &0,
         )
     }
+    /// From now on only `who` signs, and only this one call.
+    fn only(&self, who: &Address, fn_name: &'static str, args: Vec<Val>) {
+        self.env.mock_auths(&[MockAuth {
+            address: who,
+            invoke: &MockAuthInvoke {
+                contract: &self.vault.address,
+                fn_name,
+                args,
+                sub_invokes: &[],
+            },
+        }]);
+    }
     fn balance(&self) -> i128 {
         self.xlm.balance(&self.vault.address)
     }
@@ -77,10 +89,11 @@ fn a_signed_payment_goes_exactly_where_the_owner_signed() {
     let id = s.sign_one();
     assert_eq!(s.balance(), FUNDS, "signing moves nothing");
     assert_eq!(s.vault.pay(&id), 0);
+    // Read before any other call: it is about the last one only.
+    let signers: std::vec::Vec<_> = s.env.auths().iter().map(|a| a.0.clone()).collect();
+    assert_eq!(signers, [s.agent.clone()]);
     assert_eq!(s.xlm.balance(&s.shop), UNIT);
     assert_eq!(s.balance(), FUNDS - UNIT);
-    // Only the named agent can trigger it.
-    assert_eq!(s.env.auths()[0].0, s.agent);
 }
 
 #[test]
@@ -196,58 +209,45 @@ fn an_agent_cannot_forge_change_or_withdraw_anything() {
     let s = setup();
     let id = s.sign_one();
     let (note, until) = (s.note(), START + HOUR);
-    let vault = &s.vault;
-    let by_agent = |fn_name: &'static str, args| {
-        vault.mock_auths(&[MockAuth {
-            address: &s.agent,
-            invoke: &MockAuthInvoke {
-                contract: &vault.address,
-                fn_name,
-                args,
-                sub_invokes: &[],
-            },
-        }])
-    };
+    let by_agent = |fn_name, args| s.only(&s.agent, fn_name, args);
 
     // A forged payment to the thief.
-    let args = (
-        s.agent.clone(),
-        s.thief.clone(),
-        FUNDS,
-        note.clone(),
-        until,
-        1u32,
-        0u64,
+    by_agent(
+        "sign_payment",
+        (
+            s.agent.clone(),
+            s.thief.clone(),
+            FUNDS,
+            note.clone(),
+            until,
+            1u32,
+            0u64,
+        )
+            .into_val(&s.env),
     );
     assert!(
-        by_agent("sign_payment", args.into_val(&s.env))
+        s.vault
             .try_sign_payment(&s.agent, &s.thief, &FUNDS, &note, &until, &1, &0)
             .is_err()
     );
     // Straight out of the vault.
-    let args = (s.xlm.address.clone(), s.thief.clone(), FUNDS);
+    by_agent(
+        "withdraw",
+        (s.xlm.address.clone(), s.thief.clone(), FUNDS).into_val(&s.env),
+    );
     assert!(
-        by_agent("withdraw", args.into_val(&s.env))
+        s.vault
             .try_withdraw(&s.xlm.address, &s.thief, &FUNDS)
             .is_err()
     );
     // Becoming the owner.
-    assert!(
-        by_agent("transfer_ownership", (s.agent.clone(),).into_val(&s.env))
-            .try_transfer_ownership(&s.agent)
-            .is_err()
-    );
-    // Undoing the owner's stop button is not possible either: these are the owner's too.
-    assert!(
-        by_agent("cancel", (id,).into_val(&s.env))
-            .try_cancel(&id)
-            .is_err()
-    );
-    assert!(
-        by_agent("cancel_all", ().into_val(&s.env))
-            .try_cancel_all()
-            .is_err()
-    );
+    by_agent("transfer_ownership", (s.agent.clone(),).into_val(&s.env));
+    assert!(s.vault.try_transfer_ownership(&s.agent).is_err());
+    // Stopping payments is the owner's too.
+    by_agent("cancel", (id,).into_val(&s.env));
+    assert!(s.vault.try_cancel(&id).is_err());
+    by_agent("cancel_all", ().into_val(&s.env));
+    assert!(s.vault.try_cancel_all().is_err());
 
     assert_eq!(s.balance(), FUNDS);
     assert_eq!(s.xlm.balance(&s.thief), 0);
@@ -258,17 +258,12 @@ fn an_agent_cannot_forge_change_or_withdraw_anything() {
 fn only_the_named_agent_can_use_a_payment() {
     let s = setup();
     let id = s.sign_one();
-    let by_thief = s.vault.mock_auths(&[MockAuth {
-        address: &s.thief,
-        invoke: &MockAuthInvoke {
-            contract: &s.vault.address,
-            fn_name: "pay",
-            args: (id,).into_val(&s.env),
-            sub_invokes: &[],
-        },
-    }]);
-    assert!(by_thief.try_pay(&id).is_err());
+    s.only(&s.thief, "pay", (id,).into_val(&s.env));
+    assert!(s.vault.try_pay(&id).is_err());
     assert_eq!(s.balance(), FUNDS);
+    // The same call with the right signature works, so the signature is what stopped it.
+    s.only(&s.agent, "pay", (id,).into_val(&s.env));
+    assert_eq!(s.vault.pay(&id), 0);
 }
 
 #[test]
@@ -338,6 +333,7 @@ fn the_list_shows_each_payment_and_its_state() {
     let (a, b, c) = (s.sign_one(), s.sign_one(), s.sign_one());
     s.vault.pay(&a);
     s.vault.cancel(&b);
+    assert_eq!((a, c, s.vault.count()), (1, 3, 3));
     let list = s.vault.payments(&0, &10);
     assert_eq!(list.len(), 3);
     let states: std::vec::Vec<_> = list
@@ -347,7 +343,7 @@ fn the_list_shows_each_payment_and_its_state() {
     assert_eq!(states, [(a, 0, false), (b, 1, true), (c, 1, false)]);
     s.vault.cancel_all();
     assert!(s.vault.get_payment(&c).unwrap().cancelled);
-    assert_eq!(s.vault.payments(&2, &10).len(), 1);
-    assert_eq!(s.vault.payments(&3, &10).len(), 0);
-    assert!(s.vault.get_payment(&3).is_none());
+    assert_eq!(s.vault.payments(&3, &10).len(), 1);
+    assert_eq!(s.vault.payments(&4, &10).len(), 0);
+    assert!(s.vault.get_payment(&4).is_none());
 }
