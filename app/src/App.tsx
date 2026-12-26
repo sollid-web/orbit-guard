@@ -14,9 +14,11 @@ import { loadAudit } from "./lib/bench"
 import { Chain } from "./lib/chain"
 import { fmtXlm, labContract, loadConfig, SERVER_URL, short, type AppConfig } from "./lib/config"
 import { emitSignal } from "./lib/signals"
+import { useAgent } from "./lib/useAgent"
 import { useBench } from "./lib/useBench"
 import { useConnect } from "./lib/useConnect"
 import { TABS, useTab, type Tab } from "./lib/useTab"
+import { vaultTag } from "./lib/vaultTag"
 
 const VAULT_KEY = "orbitguard.vault"
 
@@ -87,6 +89,9 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 	const sheetRef = useRef<HTMLDialogElement>(null)
 
 	const vault = usePoll(() => chain.vault(vaultId), 5_000, [vaultId])
+	const agent = useAgent(cfg, chain, vaultId)
+	// The Vault tab shows the agent its owner manages; the other tabs always run the demo agent.
+	const managed = vault.data && agent.own ? { ...vault.data, policy: agent.policy ?? null } : vault.data
 	const oracle = usePoll(() => chain.oracle(), 15_000, [])
 	const audit = usePoll(() => loadAudit(), 30_000, [])
 	const bench = useBench({
@@ -113,7 +118,7 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 	const policy = vault.data?.policy
 	const proof = audit.data?.proof ?? null
 	const strip = (full: boolean) => (
-		<StateStrip full={full} state={vault.data} error={vault.error} ownerAddress={connection.session?.address} priceStroops={BigInt(cfg.priceStroops)} />
+		<StateStrip full={full} state={full ? managed : vault.data} error={vault.error} ownerAddress={connection.session?.address} priceStroops={BigInt(cfg.priceStroops)} />
 	)
 
 	// Views with typed input stay mounted (hidden) so switching tabs never loses it.
@@ -225,22 +230,27 @@ function ControlCenter({ cfg }: { cfg: AppConfig }) {
 								cfg={cfg}
 								chain={chain}
 								vaultId={vaultId}
-								state={vault.data}
+								state={managed}
+								agent={agent}
+								demoAgentActive={!!vault.data?.policy}
 								connection={connection}
 								setVault={setVault}
-								refresh={() => void vault.refresh()}
+								refresh={() => {
+									void vault.refresh()
+									agent.refresh()
+								}}
 							/>
 							<section className="panel panel-secondary">
 								<header className="panel-head">
 									<h2>Active vault</h2>
 								</header>
-								<VaultPicker cfg={cfg} vaultId={vaultId} setVault={setVault} />
+								<VaultPicker cfg={cfg} vaultId={vaultId} owner={vault.data?.owner} you={connection.session?.address} setVault={setVault} />
 								{isDemo && <ResetDemo bench={bench} />}
 							</section>
 						</div>
 						<div className="col">
 							<OraclePanel data={oracle.data} error={oracle.error} reflector={cfg.reflector} />
-							<PaymentGates policy={policy} />
+							<PaymentGates policy={managed?.policy} />
 						</div>
 					</div>
 				</div>
@@ -310,9 +320,10 @@ function ViewHead({ title, children }: { title: string; children: ReactNode }) {
 	)
 }
 
-function VaultPicker({ cfg, vaultId, setVault }: { cfg: AppConfig; vaultId: string; setVault: (id: string) => void }) {
+function VaultPicker({ cfg, vaultId, owner, you, setVault }: { cfg: AppConfig; vaultId: string; owner?: string; you?: string; setVault: (id: string) => void }) {
 	const [editing, setEditing] = useState(false)
 	const [value, setValue] = useState("")
+	const tag = vaultTag({ isDemo: vaultId === cfg.demoVault, owner, you })
 	if (editing) {
 		return (
 			<form
@@ -340,7 +351,7 @@ function VaultPicker({ cfg, vaultId, setVault }: { cfg: AppConfig; vaultId: stri
 			<a className="mono link" href={labContract(vaultId)} target="_blank" rel="noreferrer">
 				{short(vaultId, 6)}
 			</a>
-			<StatusPill variant={vaultId === cfg.demoVault ? "neutral" : "approved"}>{vaultId === cfg.demoVault ? "Demo" : "Yours"}</StatusPill>
+			<StatusPill variant={tag === "Yours" ? "approved" : "neutral"}>{tag}</StatusPill>
 			{vaultId !== cfg.demoVault && (
 				<button className="btn btn-ghost small" onClick={() => setVault(cfg.demoVault)}>
 					Demo

@@ -470,3 +470,24 @@ fn version_is_3() {
     let s = setup();
     assert_eq!(s.guard.version(), 3);
 }
+
+/// An owner can run their own agent next to another one: neither can use the other's allowance.
+#[test]
+fn each_agent_has_its_own_limit_cooldown_and_wallets() {
+    let s = setup();
+    let own = Address::generate(&s.env);
+    let supplier = Address::generate(&s.env);
+    s.guard
+        .set_policy(&own, &(2 * UNIT), &10_000, &vec![&s.env, supplier.clone()]);
+
+    s.guard.pay(&s.agent, &s.merchant, &(5 * UNIT));
+    assert_eq!(s.guard.remaining(&own), 2 * UNIT);
+    assert_eq!(s.guard.pay(&own, &supplier, &UNIT), UNIT);
+    assert_eq!(
+        s.guard.try_pay(&own, &s.merchant, &UNIT),
+        Err(Ok(Error::PayeeNotAllowed))
+    );
+
+    s.guard.revoke(&s.agent);
+    assert_eq!(s.guard.remaining(&own), UNIT);
+}

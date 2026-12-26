@@ -2,7 +2,9 @@ import { useState } from "react"
 import { explainError, type Chain, type VaultState } from "../lib/chain"
 import { fmtXlm, type AppConfig } from "../lib/config"
 import  { type OwnerMethod } from "../lib/owner"
+import { type AgentChoice } from "../lib/useAgent"
 import  { type Connection } from "../lib/useConnect"
+import { AgentChooser } from "./AgentChooser"
 import { ConnectOptions } from "./ConnectOptions"
 import { PolicyCard } from "./PolicyCard"
 
@@ -14,13 +16,16 @@ type Props = {
 	cfg: AppConfig
 	chain: Chain
 	vaultId: string
+	/** The vault, with the rules of the agent being managed. */
 	state?: VaultState
+	agent: AgentChoice
+	demoAgentActive: boolean
 	connection: Connection
 	setVault: (id: string) => void
 	refresh: () => void
 }
 
-export function OwnerDeck({ cfg, chain, vaultId, state, connection, setVault, refresh }: Props) {
+export function OwnerDeck({ cfg, chain, vaultId, state, agent, demoAgentActive, connection, setVault, refresh }: Props) {
 	const { session, connecting, connect, disconnect } = connection
 	const toast = useToast()
 	const [busy, setBusy] = useState<string | null>(null)
@@ -94,14 +99,27 @@ export function OwnerDeck({ cfg, chain, vaultId, state, connection, setVault, re
 					{isOwner ? (
 						<>
 							<SetupChecklist state={state} />
-							<PolicyCard
+							<AgentChooser
+								key={vaultId}
 								cfg={cfg}
 								vaultId={vaultId}
+								owner={state?.owner}
+								agent={agent}
+								demoActive={demoAgentActive}
+								busy={busy}
+								onTurnOffDemo={() => void invoke("revoke", { agent: cfg.agent }, "Demo agent turned off")}
+							/>
+							<PolicyCard
+								// A fresh form per agent, and again once that agent's rules have loaded.
+								key={`${agent.id}:${agent.own && agent.policy === undefined}`}
+								cfg={cfg}
+								vaultId={vaultId}
+								agent={agent.id}
 								policy={state?.policy}
 								busy={busy}
 								signer={session.kind === "passkey" ? "your passkey (fees paid by OrbitGuard)" : "your wallet"}
-								onSave={(limits) => void invoke("set_policy", { agent: cfg.agent, ...limits, payees: [cfg.merchant] }, "Rules saved. The agent has a fresh limit")}
-								onRevoke={() => void invoke("revoke", { agent: cfg.agent }, "Agent turned off")}
+								onSave={(limits) => void invoke("set_policy", { agent: agent.id, ...limits }, "Rules saved. The agent has a fresh limit")}
+								onRevoke={() => void invoke("revoke", { agent: agent.id }, "Agent turned off")}
 							/>
 							<div className="fund-row">
 								<label>

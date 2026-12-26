@@ -8,6 +8,7 @@
     "start": "node scripts/launch.mjs",
     "server": "npm start --workspace server",
     "agent": "npm start --workspace agent --",
+    "own-agent": "npm run own --workspace agent --",
     "demo": "npm run e2e --workspace agent",
     "test:contracts": "cargo test -p policy-guard",
     "build": "npm run build --workspace app",

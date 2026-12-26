@@ -1,0 +1,88 @@
+/* Vault tab: which agent the rules are for, and which wallets it may pay. */
+.agent-choice,
+.payees {
+	margin: 0;
+	min-width: 0;
+	padding: 12px 14px;
+	border: 1px solid rgba(255, 255, 255, 0.055);
+	border-radius: 10px;
+	background: var(--well);
+	box-shadow: var(--inset);
+}
+.agent-choice {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 10px;
+	margin-bottom: 12px;
+}
+.agent-choice legend {
+	padding: 0 6px;
+	color: var(--muted);
+}
+.agent-choice > :not(label):not(legend),
+.policy-form > .payees {
+	grid-column: 1 / -1;
+}
+.agent-choice > label {
+	display: flex;
+	gap: 10px;
+	align-items: flex-start;
+	cursor: pointer;
+}
+.agent-choice > label > span {
+	display: grid;
+}
+.agent-choice input[type="radio"] {
+	width: 20px;
+	height: 20px;
+	margin: 2px 0 0;
+	flex: none;
+	accent-color: var(--live);
+}
+.agent-choice p,
+.payees p {
+	margin: 0;
+}
+.agent-choice pre {
+	margin: 8px 0 0;
+	padding: 10px 12px;
+	overflow-x: auto;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	font: 14px/1.6 var(--mono);
+}
+.payees {
+	display: grid;
+	gap: 10px;
+}
+.payees-head {
+	display: flex;
+	justify-content: space-between;
+	color: var(--muted);
+}
+.payees ul {
+	display: grid;
+	gap: 6px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.payees li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 10px;
+}
+.payees li .btn {
+	margin-left: auto;
+}
+.payees-add {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 8px;
+}
+@media (max-width: 560px) {
+	.agent-choice {
+		grid-template-columns: 1fr;
+	}
+}
